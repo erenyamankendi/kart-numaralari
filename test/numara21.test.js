@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   fullDeck, shuffle, deal, gather, correctOrder, columnOf, cardName, SECRET_INDEX,
-} from '../app/numara21.js';
+} from '../app/21-kart/numara21.js';
 
 test('deste 52 farklı karttan oluşur', () => {
   assert.equal(new Set(fullDeck()).size, 52);

@@ -1,5 +1,4 @@
 // Kart yüzlerini ve arkasını tuvale çizer. Hazır görsel kullanılmaz.
-import { CanvasTexture, SRGBColorSpace } from 'three';
 
 const W = 504, H = 704;
 const RED = '#b5203a', INK = '#1c2444';
@@ -50,20 +49,16 @@ function crown(c, rank) {
   c.fill();
 }
 
-function canvasTexture(draw, anisotropy) {
+function draw(fn) {
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
-  draw(canvas.getContext('2d'));
-  const t = new CanvasTexture(canvas);
-  t.flipY = false; // GLB dosyalarının doku yönü
-  t.colorSpace = SRGBColorSpace;
-  t.anisotropy = anisotropy;
-  return t;
+  fn(canvas.getContext('2d'));
+  return canvas;
 }
 
-export function faceTexture(id, anisotropy) {
+export function faceCanvas(id) {
   const rank = id.slice(0, -1), suit = id.slice(-1);
-  return canvasTexture((c) => {
+  return draw((c) => {
     c.fillStyle = '#fbfbf8'; c.fillRect(0, 0, W, H);
     c.strokeStyle = '#9aa3b5'; c.lineWidth = 6; c.beginPath(); c.roundRect(3, 3, W - 6, H - 6, 27); c.stroke();
     c.fillStyle = suit === 'H' || suit === 'D' ? RED : INK;
@@ -91,11 +86,11 @@ export function faceTexture(id, anisotropy) {
         suitPath(c, suit, 74, -112, 78);
       });
     }
-  }, anisotropy);
+  });
 }
 
-export function backTexture(anisotropy) {
-  return canvasTexture((c) => {
+export function backCanvas() {
+  return draw((c) => {
     c.fillStyle = '#fbfbf8'; c.fillRect(0, 0, W, H);
     c.save();
     c.beginPath(); c.rect(30, 30, W - 60, H - 60); c.clip();
@@ -105,5 +100,5 @@ export function backTexture(anisotropy) {
       for (const r of [36, 24, 12]) { c.beginPath(); c.arc(x + ((y - 30) / 46 % 2 ? 37 : 0), y, r, Math.PI, 0); c.stroke(); }
     }
     c.restore();
-  }, anisotropy);
+  });
 }

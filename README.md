@@ -1,15 +1,23 @@
-# 21 Kart
+# Bodrumdaki eller
 
-Kart numarası öğreten 3D uygulama. Açmak için `Baslat.bat` dosyasına çift tıkla.
+El numaralarını karanlık bir bodrumda, masanın karşısındaki iki el üzerinden gösteren 3D uygulama.
+İlk numara: riffle karıştırma ve köprü. Numara önce gerçek hızda yapılır, sonra zaman geri sarılır ve
+yavaşça izlenir. Adım adım da ilerletilebilir.
 
-- `app/numara21.js`: numaranın kuralları
-- `app/main.js`: İzle, Öğren ve Prova et bölümleri
+Kurulum (Node.js gerekir): `npm install`. Açmak için `Baslat.bat` dosyasına çift tıkla ya da `npm start` yaz.
+
+Tuşlar: boşluk oynatır ve durdurur, sol ve sağ ok basılı tutulunca zamanı sarar. Fareyle sürükleyince bakış döner.
+
+- `blender/riffle.py`: iskeletli eller ve kart animasyonu
+- `blender/bodrum.py`: eski masa, borular, duvar ve dokular
 - `app/sahne.js`: Three.js sahnesi
-- `app/kartyuzu.js`: kart yüzleri
-- `blender/`: kart ve masa modelleri, onları üreten betik
+- `app/zaman.js`: adımlar ve zaman akışı
+- `app/main.js`: düğmeler ve akış
+- `app/21-kart/`: ilk taslak, 21 Kart numarası (adresi: `/21-kart/`)
 
 Test: `npm test`
 
-Modelleri yeniden üretmek için (elle yaptığın `.blend` değişikliklerinin üzerine yazar):
+Animasyonu yeniden üretmek için. Elle yaptığın `.blend` değişikliklerinin üzerine yazar:
 
-    blender -b --factory-startup --python blender/modelleri_uret.py
+    blender -b --factory-startup --python blender/riffle.py
+    blender -b --factory-startup --python blender/bodrum.py

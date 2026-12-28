@@ -1,4 +1,4 @@
-"""Kart ve masa modellerini uretir, app/models altina GLB olarak yazar.
+"""Kart ve masa modellerini uretir, app/21-kart/models altina GLB olarak yazar.
 
 Calistirma (proje klasorunde):
   blender -b --factory-startup --python blender/modelleri_uret.py
@@ -12,7 +12,7 @@ import os
 import bpy
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "app", "models")
+OUT = os.path.join(ROOT, "app", "21-kart", "models")
 W, H, R, T = 0.63, 0.88, 0.035, 0.003
 
 

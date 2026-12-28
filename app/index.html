@@ -3,30 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>21 Kart</title>
+<title>Bodrumdaki eller</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 </head>
 <body>
+<canvas id="canvas" role="img" aria-label="Karanlık bir bodrumda, masanın karşısındaki iki el kart karıştırıyor"></canvas>
+<div id="grain" aria-hidden="true"></div>
 <main>
-  <section class="panel">
-    <nav aria-label="Bölümler">
-      <button data-mode="izle">İzle</button>
-      <button data-mode="ogren">Öğren</button>
-      <button data-mode="prova">Prova et</button>
-    </nav>
-    <div class="step">
-      <div aria-live="polite">
-        <p id="round"></p>
-        <h1 id="title" tabindex="-1">21 Kart</h1>
-        <div id="body"><p>Masa hazırlanıyor.</p></div>
-      </div>
-      <div id="actions"></div>
+  <div id="caption" aria-live="polite"><h1 id="title">Riffle ve köprü</h1><p id="text">Işık yanıyor.</p></div>
+  <div id="deck" hidden>
+    <div id="track">
+      <div id="marks" aria-hidden="true"></div>
+      <input id="time" type="range" min="0" max="1000" value="0" aria-label="Zaman">
     </div>
-    <p id="gpu"></p>
-  </section>
-  <div id="scene"><canvas id="canvas" role="img" aria-label="Masadaki kartlar"></canvas></div>
+    <div id="controls">
+      <div class="group">
+        <button id="back" title="Geri sar (basılı tut, sol ok)">Geri sar</button>
+        <button id="play" class="main" title="Boşluk tuşu">Oynat</button>
+        <button id="fwd" title="İleri sar (basılı tut, sağ ok)">İleri sar</button>
+      </div>
+      <div class="group" role="group" aria-label="Hız" id="speeds"></div>
+      <div class="group">
+        <button id="steps" aria-pressed="false">Adım adım</button>
+        <button id="prev" hidden>Önceki</button>
+        <button id="again" hidden>Tekrarla</button>
+        <button id="next" hidden>Sonraki</button>
+      </div>
+      <div class="group" role="group" aria-label="Bakış" id="views"></div>
+    </div>
+  </div>
+  <button id="start" hidden>Göster</button>
 </main>
 <script type="module" src="main.js"></script>
 </body>

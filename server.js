@@ -21,7 +21,7 @@ function open() {
 const server = http.createServer(async (req, res) => {
   try {
     let p = decodeURIComponent(new URL(req.url, url).pathname);
-    if (p === '/') p = '/index.html';
+    if (p.endsWith('/')) p += 'index.html';
     const [prefix, dir] = mounts.find(([m]) => p.startsWith(m));
     const file = path.resolve(dir, p.slice(prefix.length));
     if (!file.startsWith(dir + path.sep)) throw new Error('klasör dışı');
@@ -29,7 +29,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(body);
   } catch {
-    res.writeHead(404).end('Bulunamadı');
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Bulunamadı');
   }
 });
 server.on('error', (e) => {
