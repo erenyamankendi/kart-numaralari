@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>21 Kart</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head>
+<body>
+<main>
+  <section class="panel">
+    <nav aria-label="Bölümler">
+      <button data-mode="izle">İzle</button>
+      <button data-mode="ogren">Öğren</button>
+      <button data-mode="prova">Prova et</button>
+    </nav>
+    <div class="step">
+      <div aria-live="polite">
+        <p id="round"></p>
+        <h1 id="title" tabindex="-1">21 Kart</h1>
+        <div id="body"><p>Masa hazırlanıyor.</p></div>
+      </div>
+      <div id="actions"></div>
+    </div>
+    <p id="gpu"></p>
+  </section>
+  <div id="scene"><canvas id="canvas" role="img" aria-label="Masadaki kartlar"></canvas></div>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
