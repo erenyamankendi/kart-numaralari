@@ -1,11 +1,11 @@
 // Zaman çizgisi: hangi anda ne oluyor ve oynatıcı nasıl ilerliyor. Ekrandan bağımsızdır.
 export const STEPS = [
   { from: 0.12, to: 1.45, name: 'Desteyi ikiye böl', text: 'Kısa kenarlar yan yana gelecek şekilde desteyi ortadan ayır. Her elde yaklaşık 26 kart var. Başparmaklar sana bakan uzun kenarda, orta parmaklar karşı kenarda.' },
-  { from: 1.45, to: 1.96, name: 'İç köşeleri bük', text: 'İşaret parmağını paketin üstüne bastır, başparmağınla iç köşeyi yukarı kaldır. Kartlar yay gibi gerilir. Gerginlik başparmakta olmalı.' },
-  { from: 1.96, to: 3.0, name: 'Kartları sırayla bırak', text: 'Başparmaklarını yavaşça yukarı kaydır. Kartlar bir sağdan bir soldan düşüp birbirinin arasına girer. Hızı başparmak belirler, acele etme.' },
-  { from: 3.0, to: 3.66, name: 'Köprüyü kur', text: 'Parmaklarını dış uçların altına sok, başparmaklarını tam ortaya, birleşme yerinin üstüne koy. Uçları içeri it, orta kısım yukarı kalkar.' },
-  { from: 3.66, to: 4.6, name: 'Köprüyü çöz', text: 'Alttaki parmakları yavaşça gevşet. Kartlar alttan başlayarak akar. Başparmakların baskısını en sona kadar koru, yoksa kartlar fırlar.' },
-  { from: 4.6, to: 5.62, name: 'Birleştir ve düzelt', text: 'Avuçlarınla iki ucu içeri it. Kenarlara hafifçe vurarak desteyi hizala.' },
+  { from: 1.45, to: 1.88, name: 'Yakın kenarı kaldır', text: 'İşaret parmağını kıvırıp paketin üstüne bastır. Başparmağınla sana bakan uzun kenarı, iç köşeye yakın yerden yukarı kaldır. Öbür parmaklar karşı kenarda dayanak olur.' },
+  { from: 1.88, to: 3.02, name: 'Kartları sırayla bırak', text: 'Başparmaklarını yavaşça yukarı kaydır. Kartlar bir sağdan bir soldan düşüp iç köşelerinden birbirinin arasına girer. Hızı başparmak belirler, acele etme.' },
+  { from: 3.02, to: 3.82, name: 'Köprüyü kur', text: 'Sol elini dış uca duvar gibi daya. Sağ elinin işaret parmağını birleşme yerinin üstüne koy, başparmağın ve orta parmağın iki uzun kenarı tutsun. Uçları içeri itince orta kısım kemer gibi kalkar.' },
+  { from: 3.82, to: 4.95, name: 'Köprüyü çöz', text: 'İki uçtaki baskıyı yavaşça azalt. Kartlar alttan başlayarak tek tek masaya düşer. Üstteki parmağını en sona kadar çekme, yoksa kartlar fırlar.' },
+  { from: 4.95, to: 5.72, name: 'Birleştir ve düzelt', text: 'Deste neredeyse toplanmış olur. İki elinle kenarlardan tut, hafifçe vurarak hizala.' },
 ];
 
 export const stepAt = (t) => STEPS.findIndex((s, i) => t < s.to || i === STEPS.length - 1);

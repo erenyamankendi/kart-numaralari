@@ -68,7 +68,11 @@ function cardGeometry({ L, W, T }) {
 
 const BEND_HEAD = `
 attribute vec4 aPos;  // x, y, z, donus
-attribute vec3 aBend; // egim, bukulme, kart no
+attribute vec4 aBend; // egim, bukulme, kart no, burulma (isareti: hangi paket)
+const float HALF_L = 0.44, HALF_W = 0.315;
+float twistAt(float u) { // Ic uc tam burulur, dis uc masada kalir
+  return abs(aBend.w) * clamp(0.5 - sign(aBend.w) * u / (2.0 * HALF_L), 0.0, 1.0);
+}
 vec3 bendTurn(vec2 p, float z) {
   float c = cos(aPos.w), s = sin(aPos.w);
   return vec3(p.x * c + z * s, p.y, -p.x * s + z * c);
@@ -78,11 +82,15 @@ vec3 bendPos(vec3 p) {
   float k = abs(h) < 1e-4 ? 1.0 : sin(h) / h;
   float a = aBend.x + h, n = aBend.x + 2.0 * h;
   vec2 q = p.x * k * vec2(cos(a), sin(a)) + p.y * vec2(-sin(n), cos(n));
-  return bendTurn(q, p.z) + aPos.xyz;
+  vec3 w = bendTurn(q, p.z) + aPos.xyz;
+  float r = twistAt(p.x), rc = cos(r), rs = sin(r), d = HALF_W - w.z; // Uzak uzun kenar etrafinda
+  return vec3(w.x, d * rs + w.y * rc, HALF_W - d * rc + w.y * rs);
 }
 vec3 bendNormal(vec3 n, float u) {
   float a = aBend.x + aBend.y * u, c = cos(a), s = sin(a);
-  return bendTurn(vec2(n.x * c - n.y * s, n.x * s + n.y * c), n.z);
+  vec3 w = bendTurn(vec2(n.x * c - n.y * s, n.x * s + n.y * c), n.z);
+  float r = twistAt(u), rc = cos(r), rs = sin(r);
+  return vec3(w.x, w.y * rc - w.z * rs, w.z * rc + w.y * rs);
 }`;
 function bendable(mat, atlas) {
   mat.onBeforeCompile = (sh) => {
@@ -207,7 +215,7 @@ export async function createStage(canvas) {
   SUITS.forEach((s, r) => RANKS.forEach((k, c) => g.drawImage(faceCanvas(k + s), c * cw, (3 - r) * ch, cw, ch)));
   const geo = cardGeometry(meta);
   const aPos = new THREE.InstancedBufferAttribute(new Float32Array(52 * 4), 4);
-  const aBend = new THREE.InstancedBufferAttribute(new Float32Array(52 * 3), 3);
+  const aBend = new THREE.InstancedBufferAttribute(new Float32Array(52 * 4), 4);
   aPos.setUsage(THREE.DynamicDrawUsage); aBend.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aPos', aPos); geo.setAttribute('aBend', aBend);
   const cards = new THREE.InstancedMesh(geo, [
@@ -229,13 +237,13 @@ export async function createStage(canvas) {
   const motes = new THREE.Points(dust, new THREE.PointsMaterial({ color: '#c9ab78', size: 0.012, map: dot(), transparent: true, opacity: 0.35, depthWrite: false }));
   scene.add(motes);
 
-  const S = 6, N = 52 * S;
+  const S = meta.alan, N = 52 * S;
   function pose(t) {
     const f = Math.min(meta.kare - 1, Math.max(0, t * meta.fps)), a = Math.floor(f), b = Math.min(meta.kare - 1, a + 1), k = f - a;
     for (let i = 0; i < 52; i++) {
       const p = a * N + i * S, q = b * N + i * S, v = (n) => frames[p + n] + (frames[q + n] - frames[p + n]) * k;
       aPos.setXYZW(i, v(0), v(2) + meta.T / 2, -v(1), v(5)); // Blender (x, y, z) -> three (x, z, -y)
-      aBend.setXYZ(i, v(3), v(4), order[i]);
+      aBend.setXYZW(i, v(3), v(4), order[i], v(6));
     }
     aPos.needsUpdate = aBend.needsUpdate = true;
     mixer.setTime(Math.min(t, meta.sure - 1e-3));

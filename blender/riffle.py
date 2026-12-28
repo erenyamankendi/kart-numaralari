@@ -4,11 +4,13 @@
 
 Yazdiklari:
   app/bodrum/eller.glb    iki el, iskelet animasyonuyla
-  app/bodrum/kartlar.bin  her kare icin 52 kart: x, y, z, egim, bukulme, donus
+  app/bodrum/kartlar.bin  her kare icin 52 kart: x, y, z, egim, bukulme, donus, burulma
   app/bodrum/riffle.json  sure, kare sayisi, olculer
   blender/riffle.blend    Blender'da acip izlemek icin sahne
 
 Olcu: 1 birim = 10 cm. Seyirci -Y tarafinda, sihirbaz +Y tarafinda.
+Hareket su videodaki gercek ellere bakilarak kuruldu (goruntu kopyalanmadi):
+52Kards, Tabled Bridge Riffle Shuffle, https://www.youtube.com/watch?v=pG4gL5Z_z08
 Kartlarin uzun kenari X boyunca uzanir. s=-1 seyircinin solu (sihirbazin sag eli).
 """
 import array
@@ -26,18 +28,18 @@ FPS, END = 60, 6.6
 FRAMES = int(FPS * END) + 1
 L, W, T = 0.88, 0.63, 0.003
 OV = 0.07            # Her kartin orta cizgiyi gectigi miktar
-TH_RIFFLE = 0.95     # Riffle'da bukulme acisi (radyan)
-TH_BRIDGE = 0.75     # Koprude bukulme acisi
-H_BRIDGE = 0.46
+TH_RIFFLE = 0.80     # Riffle'da bukulme acisi (radyan)
+TWIST = 0.55         # Basparmagin yakin uzun kenari kaldirmasi: ic ucta burulma
+TH_BRIDGE = 2.40     # Kopru kemerinin toplam acisi
 rnd = random.Random(7)
 
 # ---------------------------------------------------------------- zaman
 GRIP, SPLIT, PLACED = 0.55, 0.90, 1.45
-BENT, RIF0, RIF1 = 1.90, 1.98, 2.88
-UP0, UP1 = 3.22, 3.60
-CAS0, CAS1 = 3.70, 4.45
-PUSH0, PUSH1 = 4.68, 5.15
-SQ1, REST = 5.60, 6.20
+BENT, RIF0, RIF1 = 1.80, 1.90, 2.90
+UP0, UP1 = 3.55, 3.82
+CAS0, CAS1 = 3.98, 4.84
+PUSH0, PUSH1 = 4.95, 5.25
+SQ1, REST = 5.70, 6.25
 
 
 def ease(t, a, b):
@@ -96,13 +98,41 @@ def outer_x(t):
     return lerp(L + .03, L - OV, ease(t, PLACED + .1, BENT))
 
 
-def bridge_h(t):
-    return H_BRIDGE - .09 * ease(t, CAS0, CAS1)
+def twist(t):
+    return TWIST * ease(t, PLACED + .05, BENT)
+
+
+def offset(t):
+    """Iki yarinin orta noktadan uzakligi: kopru kurulurken uclar iceri itilir."""
+    off = lerp(L / 2 - OV, .15, ease(t, UP0, UP1))
+    off = lerp(off, .03, ease(t, CAS0, CAS1))
+    return lerp(off, 0, ease(t, PUSH0, PUSH1))
+
+
+def arch(t):
+    """Kemer: egrilik ve dis uclarin yari acisi."""
+    th = TH_BRIDGE * ease(t, UP0, UP1) * (1 - .18 * ease(t, CAS0, CAS1))
+    return max(1e-4, th) / (L + 2 * offset(t)), max(1e-4, th) / 2
+
+
+def arch_top(xp, t):
+    """Kemerin ust yuzu, ortadan xp uzakta."""
+    kap, half = arch(t)
+    rel = ease(t, CAS1 - .05, CAS1 + .14)
+    a = math.asin(min(.999, abs(xp) * kap))
+    return max(0, (math.cos(a) - math.cos(half)) / kap) * (1 - rel) + 52 * T
+
+
+def arch_end(t):
+    """Dis ucun x'i; ilk kart masaya acilinca duz kartin boyu belirler."""
+    kap, half = arch(t)
+    return lerp(math.sin(half) / kap, L / 2 + offset(t), ease(t, CAS0 - .05, CAS0 + .10))
 
 
 def card_state(c, t):
+    """x, y, z, egim, bukulme, donus, burulma"""
     m, s, j, k = c["m"], c["s"], c["j"], c["k"]
-    mess = ease(t, SPLIT, PLACED) * (1 - ease(t, PUSH1, SQ1 - .1))
+    mess = ease(t, SPLIT, PLACED) * (1 - ease(t, PUSH0, SQ1 - .1))
     dy, yaw = c["dy"] * mess, c["yaw"] * mess * .6
     tilt = math.asin((m - j) * T / L)
     if t < PLACED:
@@ -111,24 +141,35 @@ def card_state(c, t):
         x = s * (L / 2 + .03) * (e if top else ease(t, SPLIT + .12, PLACED))
         z = lerp(k, j, e) * T + (.30 * math.sin(math.pi * e) if top else 0)
         a = (.16 * math.sin(math.pi * e)) if top else 0
-        return x, dy, z, a, 0.0, yaw
+        return x, dy, z, a, 0.0, yaw, 0.0
     if t < UP0:
         rel = RIF0 + (RIF1 - RIF0) * (m / 51)
         fall = ease(t, rel, rel + .075)
-        th = hold_theta(t) * (1 - .14 * math.exp(-max(0, rel - t) / .05)) * (1 - fall)
-        x, z, a, kap = from_end(s, True, s * outer_x(t), j * T, tilt * fall, th / L)
-        return x, dy, z, a, kap, yaw
-    if t < PUSH0:
-        up = ease(t, UP0, UP1)
-        rel = CAS0 + (CAS1 - CAS0) * (m / 51)
-        q = min(1, max(0, (t - rel) / .13))
-        keep = up * (1 - q * q)
-        x, z, a, kap = from_end(s, False, -s * OV, m * T + bridge_h(t) * keep,
-                                tilt * (1 - keep), -TH_BRIDGE * keep / L)
-        return x, dy, z, a, kap, yaw
-    e = ease(t, PUSH0, PUSH1)
-    x, z, a, kap = from_end(s, False, -s * OV, m * T, tilt, 0)
-    return lerp(x, 0, e), dy, lerp(z, m * T, e), lerp(a, 0, e), 0.0, yaw
+        give = (1 - .14 * math.exp(-max(0, rel - t) / .05)) * (1 - fall)
+        x, z, a, kap = from_end(s, True, s * outer_x(t), j * T, tilt * fall, hold_theta(t) * give / L)
+        return x, dy, z, a, kap, yaw, s * twist(t) * give
+    # Kopru: iki yari tek bir kemerin uzerinde, uclar iceri itilir, sonra alttan basar basar duzlesir.
+    up, off = ease(t, UP0, UP1), offset(t)
+    kap, half = arch(t)
+    rel = CAS0 + (CAS1 - CAS0) * (m / 51)
+    q = min(1, max(0, (t - rel) / .13))
+    keep = 1 - q * q
+    u = s * off
+    x = lerp(u, math.sin(u * kap) / kap + m * T * math.sin(u * kap) * up, keep)
+    z = lerp((m + j) / 2 * T, m * T, up) + (math.cos(u * kap) - math.cos(half)) / kap * keep
+    a = -u * kap * keep - s * tilt * (1 - up)
+    st = [x, dy, z, a, -kap * keep, yaw, 0.0]
+    st[2] += max(0, j * T * (1 - up) - min(card_point(st, e * L / 2, 0)[2] for e in (-1, 1)))
+    return tuple(st)
+
+
+def card_point(st, u, v):
+    """Kartin (u, v) noktasinin dunyadaki yeri; uygulamadaki golgelendiriciyle ayni hesap."""
+    x, y, z, a, kap, _, tw = st
+    dx, dz = chord(u, a, kap)
+    r = abs(tw) * min(1, max(0, .5 - math.copysign(1, tw) * u / L))
+    d, h = y + v + W / 2, z + dz
+    return x + dx, -W / 2 + d * math.cos(r) - h * math.sin(r), d * math.sin(r) + h * math.cos(r)
 
 
 def lowest_held(s, t):
@@ -141,10 +182,8 @@ def lowest_held(s, t):
 
 
 def end_point(c, t, inner=True):
-    x, y, z, a, kap, _ = card_state(c, t)
-    u = (L / 2) * (-c["s"] if inner else c["s"])
-    dx, dz = chord(u, a, kap)
-    return x + dx, z + dz
+    x, _, z = card_point(card_state(c, t), (L / 2) * (-c["s"] if inner else c["s"]), 0)
+    return x, z
 
 
 # ---------------------------------------------------------------- el olculeri
@@ -235,63 +274,51 @@ def p_hold(s, t):
 
 
 def p_riffle(s, t):
-    c = lowest_held(s, t)
-    ex, ez = end_point(c, min(t, RIF1))
-    done = ease(t, RIF1 - .03, RIF1 + .12)
-    th = hold_theta(t)
-    tz = lerp(ez - .045, .22, done)
-    tx = max(.10, abs(ex) + .05) + .04 * done
-    n = 26 - c["j"]
-    top_z = c["j"] * T + n * T + .10 * th
-    return pose((.55, .97, .40 + .03 * th), (-.05, -1, -.06), (.14, .10, 1),
-                [(.38, -.20, top_z + .05), (.46, -W / 2 - .055, .06),
-                 (.60, -W / 2 - .055, .055), (.73, -W / 2 - .04, .055),
-                 (tx, W / 2 - .07, max(.055, tz))])
-
-
-def arc_z(xp, t, hold):
-    """Kopru altindaki yukseklik (yan eksende xp noktasinda)."""
-    d = xp + OV
-    r = L / TH_BRIDGE
-    return bridge_h(t) - r * (1 - math.sqrt(max(0, 1 - (d / r) ** 2))) if hold else 0
+    """Basparmak yakin uzun kenari kaldirir, isaret kivrilip ustten bastirir, digerleri uzak kenarda durur."""
+    low, topc = card_state(lowest_held(s, t), t), card_state([c for c in CARDS if c["s"] == s][-1], t)
+    done = ease(t, RIF1 - .02, RIF1 + .14)
+    side = lambda p, dy, dz: Vector((abs(p[0]), p[1] + dy, max(.055, p[2] + dz)))
+    thumb = side(card_point(low, -s * .20, W / 2), .055, -.035)
+    thumb = thumb.lerp(Vector((.46, W / 2 + .06, .075)), done)
+    lift = hold_theta(t) / TH_RIFFLE * (1 - done)
+    return pose((.78, 1.00, .44 + .08 * lift), (-.20, -1, -.12), (.22, .10, 1),
+                [side(card_point(topc, s * .02, -.06), 0, .075),
+                 side(card_point(low, s * .06, -W / 2), -.06, .03),
+                 side(card_point(low, s * .22, -W / 2), -.06, .03),
+                 side(card_point(low, s * .38, -W / 2), -.05, .03), thumb])
 
 
 def p_bridge(s, t):
-    up = ease(t, UP0, UP1)
-    fall = ease(t, CAS0 + .02, CAS1 + .05)
-    under = max(.05, arc_z(.60, t, True) * up - .075)
-    out = ease(t, CAS0 - .09, CAS0 + .10)      # Parmak uclari dusen kartlarin yolundan cekilir
-    under = lerp(under, .055, out)
-    top = 52 * T + bridge_h(t) * up * (1 - ease(t, CAS1 - .12, CAS1 + .06)) + .045 + .08 * fall
-    o = .10 * fall
-    return pose((.86 + o + .06 * out, .72, .36 - .04 * fall), (-.12, -1, -.10), (.86, 0, -.38),
-                [(.60 + .29 * out, -.31, under + .02), (.57 + .32 * out, -.19, under),
-                 (.58 + .32 * out, -.06, under), (.62 + .29 * out, .08, under),
-                 (.11 + .10 * fall, .10, top)])
-
-
-def p_push(s, t):
-    xo = lerp(L - OV, L / 2, ease(t, PUSH0, PUSH1)) + .02
-    return pose((xo + .20, .86, .30), (-.10, -1, -.05), (1, 0, .12),
-                [(xo + .07, -.74, .36), (xo + .06, -.80, .24), (xo + .06, -.74, .14), (xo + .06, -.56, .07),
-                 (xo - .06, W / 2 + .06, .16)])
+    top, end = arch_top(0, t), arch_end(t)
+    if s == 1:
+        # Sol el: dis ucta duvar. Parmaklar uzanir, serce masaya yakin.
+        up = ease(t, UP0, UP1)
+        return pose((end + .25, 1.10, .31), (-.10, -1, -.05), (1, 0, .12),
+                    [(end + .11, -.70, .40), (end + .09, -.76, .27), (end + .08, -.68, .16), (end + .08, -.46, .08),
+                     (end + .10, .16, .50 + .06 * up)])
+    # Sag el: ortadan bastirir. Isaret ustte kivrik, basparmak ve orta parmak iki uzun kenarda, serce dis ucta.
+    z = lambda x: arch_top(x, t)
+    return pose((.70, .82, top + .40), (-.42, -1, -.26), (.30, -.10, 1),
+                [(.05, -.05, top + .07), (.12, -W / 2 - .06, max(.07, z(.12) - .10)),
+                 (.30, -W / 2 - .06, max(.06, z(.30) - .13)), (end - .05, -W / 2 - .07, .075),
+                 (.12, W / 2 + .055, max(.07, z(.12) - .09))])
 
 
 def p_square(s, t):
-    p = p_hold(s, PUSH1 + 1)
+    p = p_hold(s, END)
     tap = .035 * math.sin((t - PUSH1) / (SQ1 - PUSH1) * math.pi * 2) ** 2 if PUSH1 < t < SQ1 else 0
     for i in range(5):
         p["t"][i].y += tap * (-1 if i < 4 else 1)
     return p
 
 
-KEYS = [(0, p_rest), (.12, p_rest), (GRIP, p_hold), (PLACED, p_hold), (PLACED + .22, p_riffle),
-        (RIF1 + .10, p_riffle), (UP0, p_bridge), (CAS1 + .06, p_bridge), (PUSH0 + .02, p_push),
-        (PUSH1, p_push), (PUSH1 + .18, p_square), (SQ1, p_square), (REST, p_rest), (END + 1, p_rest)]
+KEYS = {s: [(0, p_rest), (.12, p_rest), (GRIP, p_hold), (PLACED, p_hold), (PLACED + .22, p_riffle),
+            (RIF1 + .16, p_riffle), (UP0 - .04, p_bridge), (CAS1 + (.16 if s == -1 else .30), p_bridge),
+            (PUSH1 + .05, p_square), (SQ1, p_square), (REST, p_rest), (END + 1, p_rest)] for s in (-1, 1)}
 
 
 def hand_pose(s, t):
-    for (t0, f0), (t1, f1) in zip(KEYS, KEYS[1:]):
+    for (t0, f0), (t1, f1) in zip(KEYS[s], KEYS[s][1:]):
         if t0 <= t <= t1:
             break
     a = f0(s, t)
@@ -590,7 +617,7 @@ def card_objects(mats):
                 dx, dz = chord(x, 0, th / L)
                 v.co = (dx, y, dz)
         for fr in range(0, FRAMES + 1, 4):
-            x, y, z, a, kap, yaw = card_state(c, min(fr, FRAMES - 1) / FPS)
+            x, y, z, a, kap, yaw, _ = card_state(c, min(fr, FRAMES - 1) / FPS)
             ob.location = (x, y, z)
             ob.rotation_euler = (0, -a, yaw)
             up.value = max(0, kap * L / TH_RIFFLE)
@@ -616,9 +643,9 @@ def main():
             data.extend(st)
     with open(os.path.join(OUT, "kartlar.bin"), "wb") as f:
         data.tofile(f)
-    jump = max(abs(data[i] - data[i - 52 * 6]) for i in range(52 * 6, len(data)))
+    jump = max(abs(data[i] - data[i - 52 * 7]) for i in range(52 * 7, len(data)))
     with open(os.path.join(OUT, "riffle.json"), "w") as f:
-        json.dump({"fps": FPS, "kare": FRAMES, "sure": (FRAMES - 1) / FPS, "kart": 52, "alan": 6,
+        json.dump({"fps": FPS, "kare": FRAMES, "sure": (FRAMES - 1) / FPS, "kart": 52, "alan": 7,
                    "L": L, "W": W, "T": T, "taraf": ORDER}, f)
 
     mats = {"deri": material("Deri", (1, 1, 1), .62), "tirnak": material("Tirnak", (.55, .37, .29), .28),
