@@ -60,7 +60,7 @@ export function faceCanvas(id) {
   const rank = id.slice(0, -1), suit = id.slice(-1);
   return draw((c) => {
     c.fillStyle = '#fbfbf8'; c.fillRect(0, 0, W, H);
-    c.strokeStyle = '#9aa3b5'; c.lineWidth = 6; c.beginPath(); c.roundRect(3, 3, W - 6, H - 6, 27); c.stroke();
+    c.strokeStyle = '#d3d2cb'; c.lineWidth = 4; c.beginPath(); c.roundRect(3, 3, W - 6, H - 6, 27); c.stroke();
     c.fillStyle = suit === 'H' || suit === 'D' ? RED : INK;
     c.textAlign = 'center'; c.textBaseline = 'middle';
     const twice = (fn) => { for (const a of [0, Math.PI]) { c.save(); c.translate(W / 2, H / 2); c.rotate(a); fn(); c.restore(); } };

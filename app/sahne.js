@@ -1,10 +1,11 @@
 // Karanlık bodrum: masa, eller, kartlar. show(t) her anı doğrudan kurar, bu yüzden zaman iki yöne de akar.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { faceCanvas, backCanvas } from './kartyuzu.js';
 
 const DIR = 'bodrum/';
-const ROWS = 500; // İç çözünürlük: kaba görünüm ve Intel için düşük yük
+const MIN_SCALE = 0.6; // Ekran kartı zorlanırsa çözünürlük en çok buraya iner
 const SUITS = ['S', 'H', 'D', 'C'], RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 
 export const VIEWS = {
@@ -16,6 +17,16 @@ export const VIEWS = {
 function gpuName(gl) {
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+}
+
+// Yumuşak kenarlı toz zerresi
+function dot() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d'), r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  r.addColorStop(0, '#ffff'); r.addColorStop(1, '#fff0');
+  g.fillStyle = r; g.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
 }
 
 function texture(canvas, aniso) {
@@ -88,12 +99,46 @@ function bendable(mat, atlas) {
   return mat;
 }
 
+// Deri: gözenek ve ince kırışıklar, ışığın deride hafif kızarması. Hazır doku kullanılmaz.
+function skin(mat) {
+  mat.roughness = 0.52;
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vRest;
+      float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+      float vn(vec3 p) {
+        vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z);
+      }
+      float skinH(vec3 p) { return vn(p * vec3(110.0, 190.0, 110.0)) * 0.6 + vn(p * vec3(260.0, 300.0, 260.0)) * 0.4; }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      {
+        float h = skinH(vRest) * 0.00075;
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+        vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+        float det = dot(sx, r1);
+        vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+        normal = normalize(abs(det) * normal - grad);
+      }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      {
+        float lum = dot(reflectedLight.directDiffuse, vec3(0.333));
+        float edge = smoothstep(0.0, 0.10, lum) * (1.0 - smoothstep(0.10, 0.42, lum)); // Gölge sınırı kızarır
+        reflectedLight.directDiffuse += vec3(0.035, 0.007, 0.003) * edge;
+      }`);
+  };
+}
+
 export async function createStage(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
-  const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   const gltf = new GLTFLoader(), tex = new THREE.TextureLoader();
   const load = async (name, rx, ry) => {
@@ -113,6 +158,10 @@ export async function createStage(canvas) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#000');
   scene.fog = new THREE.FogExp2('#020302', 0.085);
+  const pmrem = new THREE.PMREMGenerator(renderer); // Kart ve deride hafif yansıma
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.07;
+  pmrem.dispose();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 40);
 
   // Tek ampul masanın üstünde. Geri kalan her şey karanlıkta.
@@ -120,10 +169,11 @@ export async function createStage(canvas) {
   lamp.position.set(0.25, 4.6, 0.35);
   lamp.target.position.set(0, 0, -0.15);
   lamp.castShadow = true;
-  lamp.shadow.mapSize.set(1024, 1024);
+  lamp.shadow.mapSize.set(2048, 2048);
+  lamp.shadow.radius = 2.5;
   lamp.shadow.camera.near = 2; lamp.shadow.camera.far = 7;
   lamp.shadow.bias = -0.0006; lamp.shadow.normalBias = 0.006;
-  const damp = new THREE.PointLight('#7fa394', 26, 11, 1.7); // Arkadaki ıslak duvarda soluk ışık
+  const damp = new THREE.PointLight('#92a39b', 24, 11, 1.7); // Arkadaki ıslak duvarda soluk ışık
   damp.position.set(-1.2, 2.3, -4.6);
   const fill = new THREE.DirectionalLight('#c9b492', 0.42); // Kartların ön kenarları okunsun
   fill.position.set(0.6, 1.1, 3);
@@ -147,11 +197,11 @@ export async function createStage(canvas) {
   const mixer = new THREE.AnimationMixer(eller.scene);
   eller.animations.forEach((c) => mixer.clipAction(c).setLoop(THREE.LoopOnce).play());
   mixer.addEventListener('finished', () => {});
-  eller.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+  eller.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (o.material.name === 'Deri') skin(o.material); } });
   scene.add(eller.scene);
 
   // Kartlar: tek geometri, 52 kopya. Yüzler tek dokuda.
-  const cw = 156, ch = 218, atlas = document.createElement('canvas');
+  const cw = 252, ch = 352, atlas = document.createElement('canvas');
   atlas.width = cw * 13; atlas.height = ch * 4;
   const g = atlas.getContext('2d');
   SUITS.forEach((s, r) => RANKS.forEach((k, c) => g.drawImage(faceCanvas(k + s), c * cw, (3 - r) * ch, cw, ch)));
@@ -176,7 +226,7 @@ export async function createStage(canvas) {
   const dust = new THREE.BufferGeometry(), dp = new Float32Array(150 * 3);
   for (let i = 0; i < dp.length; i += 3) { dp[i] = (Math.random() - 0.5) * 4; dp[i + 1] = Math.random() * 2.4; dp[i + 2] = (Math.random() - 0.5) * 3.4; }
   dust.setAttribute('position', new THREE.BufferAttribute(dp, 3));
-  const motes = new THREE.Points(dust, new THREE.PointsMaterial({ color: '#c9ab78', size: 0.011, transparent: true, opacity: 0.4 }));
+  const motes = new THREE.Points(dust, new THREE.PointsMaterial({ color: '#c9ab78', size: 0.012, map: dot(), transparent: true, opacity: 0.35, depthWrite: false }));
   scene.add(motes);
 
   const S = 6, N = 52 * S;
@@ -209,9 +259,18 @@ export async function createStage(canvas) {
     drag = [e.clientX, e.clientY];
   });
 
+  let scale = 1, slow = 0, fast = 0;
+  // Kare süresi uzarsa çözünürlüğü azaltır, rahatlarsa geri yükseltir.
+  function adapt(dt) {
+    if (dt > 0.09) return; // Sekme arka plandayken gelen aralıklar sayılmaz
+    slow = dt > 0.026 ? slow + 1 : 0; fast = dt < 0.0185 ? fast + 1 : 0;
+    const next = slow > 40 ? Math.max(MIN_SCALE, scale - 0.1) : fast > 900 ? Math.min(1, scale + 0.1) : scale;
+    if (slow > 40 || fast > 900) slow = fast = 0;
+    if (next !== scale) { scale = next; resize(); }
+  }
   function resize() {
     const w = innerWidth, h = innerHeight;
-    renderer.setPixelRatio(Math.min(1, ROWS / h));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * scale);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.fov = camera.aspect > 1.3 ? 40 : 2 * Math.atan(Math.tan(0.349) * (1.3 / camera.aspect)) * 57.3;
@@ -227,6 +286,7 @@ export async function createStage(canvas) {
     gpu: gpuName(renderer.getContext()),
     view,
     render(t, now, dt) {
+      adapt(dt);
       pose(t);
       sph.setFromVector3(want.copy(goal.pos).sub(goal.at));
       sph.theta += yaw; sph.phi = Math.min(1.45, Math.max(0.15, sph.phi - pitch));

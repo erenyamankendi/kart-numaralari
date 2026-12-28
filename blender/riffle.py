@@ -260,12 +260,13 @@ def p_bridge(s, t):
     up = ease(t, UP0, UP1)
     fall = ease(t, CAS0 + .02, CAS1 + .05)
     under = max(.05, arc_z(.60, t, True) * up - .075)
-    under = lerp(under, .05, fall)
+    out = ease(t, CAS0 - .09, CAS0 + .10)      # Parmak uclari dusen kartlarin yolundan cekilir
+    under = lerp(under, .055, out)
     top = 52 * T + bridge_h(t) * up * (1 - ease(t, CAS1 - .12, CAS1 + .06)) + .045 + .08 * fall
     o = .10 * fall
-    return pose((.86 + o, .72, .36 - .04 * fall), (-.12, -1, -.10), (.86, 0, -.38),
-                [(.60 + o * 2.3, -.31, under + .02), (.57 + o * 2.5, -.19, under),
-                 (.58 + o * 2.5, -.06, under), (.62 + o * 2.3, .08, under),
+    return pose((.86 + o + .06 * out, .72, .36 - .04 * fall), (-.12, -1, -.10), (.86, 0, -.38),
+                [(.60 + .29 * out, -.31, under + .02), (.57 + .32 * out, -.19, under),
+                 (.58 + .32 * out, -.06, under), (.62 + .29 * out, .08, under),
                  (.11 + .10 * fall, .10, top)])
 
 
@@ -364,7 +365,7 @@ def build_hand(side, mats):
             bone(f"{n}{i + 1}", q, dd, ln, pole, parent)
             r0 = r * (1.02, .93, .84)[i]
             r1 = r * (.93, .84, .70)[i]
-            steps = 7
+            steps = 18
             for k in range(steps):
                 u = k / (steps - 1)
                 bulge = 1 + .10 * max(0, 1 - abs(u) * 5) * (i > 0)
@@ -374,30 +375,56 @@ def build_hand(side, mats):
             q, parent, f = q + dd * ln, f"{n}{i + 1}", f + .12
         if n != "bas":
             wr = Vector((p.x * .55, .05, 0))
-            for k in range(8):
-                u = k / 7
+            for k in range(28):
+                u = k / 27
                 pts.append((wr.lerp(p, u), lerp(.135, r * 1.12, u), .82))
     for x, y, zz, r in ((-.17, .30, -.05, .155), (-.22, .46, -.05, .13), (.17, .32, -.04, .15), (.19, .52, -.03, .13), (0, .5, -.02, .15)):
         pts.append((Vector((x * side, y, zz)), r, .85))
-    for k in range(9):
-        pts.append((Vector((0, -.07 * k, 0)), lerp(.17, .185, k / 8), .82))
-    for k in range(5):
+    for k in range(25):
+        pts.append((Vector((0, -.0233 * k, 0)), lerp(.17, .185, k / 24), .82))
+    for k in range(22):
         for x in (-.07, .07):
-            pts.append((Vector((x, -.13 * k, 0)), .155, .85))
+            pts.append((Vector((x, -.025 * k, 0)), .155, .85))
     bpy.ops.object.mode_set(mode="OBJECT")
 
     ob = bpy.data.objects.new("El" + name, blobs(pts))
     bpy.context.collection.objects.link(ob)
     active(ob)
-    for kind, kw in (("REMESH", {"mode": "VOXEL", "voxel_size": .019}),
-                     ("SMOOTH", {"factor": .5, "iterations": 5}),
-                     ("DECIMATE", {"ratio": .22})):
+    for kind, kw in (("REMESH", {"mode": "VOXEL", "voxel_size": .0125}),
+                     ("SMOOTH", {"factor": .5, "iterations": 9}),
+                     ("DECIMATE", {"ratio": .30})):
         md = ob.modifiers.new(kind, kind)
         for k, v in kw.items():
             setattr(md, k, v)
         bpy.ops.object.modifier_apply(modifier=md.name)
     me = ob.data
-    # --- kirli, solgun deri rengi (kose renkleri)
+    # --- eklem kirisiklari ve tendonlar
+    me.update()
+    axes = []
+    for n, (p, ls, r, d, pole) in ch.items():
+        for i in (2, 3):
+            m = rest[f"{n}{i}"]
+            axes.append((m.to_translation(), m.to_3x3().col[1].copy(), m.to_3x3().col[2].copy(), r))
+    moves = []
+    for v in me.vertices:
+        off = 0
+        for q, along, up, r in axes:
+            w = v.co - q
+            if w.length < r * 1.7:
+                a = w.dot(along)
+                topside = max(0, v.normal.dot(up))
+                for c in (-.028, 0, .026):                      # Ustte uc cizgi
+                    off -= .0035 * topside * math.exp(-((a - c) / .0075) ** 2)
+                off -= .0065 * max(0, -v.normal.dot(up)) * math.exp(-(a / .009) ** 2)
+        if .25 < v.co.y < .95 and v.normal.z > .3:
+            for n in FINGERS:
+                px = FINGERS[n][0][0] * side * (.55 + .45 * v.co.y / .93)
+                off += .007 * math.exp(-((v.co.x - px) / .028) ** 2) * v.normal.z * ease(v.co.y, .25, .6)
+        moves.append(v.normal * off)
+    for v, mv in zip(me.vertices, moves):
+        v.co += mv
+    me.update()
+    # --- deri rengi (kose renkleri)
     col = me.color_attributes.new("Renk", "FLOAT_COLOR", "POINT")
     for v in me.vertices:
         p = v.co
@@ -406,8 +433,10 @@ def build_hand(side, mats):
         g = noise.fractal(p * 7 + Vector((side * 9, 0, 0)), .8, 2.1, 4)
         fine = noise.noise(p * 38)
         dirt = min(1, max(0, .25 + g * .75))
-        base = Vector((.40, .33, .27)).lerp(Vector((.36, .15, .12)), red * .7)
-        base = base.lerp(Vector((.10, .075, .055)), dirt * .8) * (1 + .22 * fine)
+        base = Vector((.52, .335, .245)).lerp(Vector((.50, .215, .155)), red * .6)
+        vein = abs(noise.noise(Vector((p.x * 5.5 + side * 3, p.y * 2.2, 4)))) if v.normal.z > .4 and .1 < p.y < .9 else 1
+        base = base.lerp(Vector((.33, .29, .27)), .30 * max(0, 1 - vein / .05))
+        base = base.lerp(Vector((.30, .17, .115)), dirt * .32) * (1 + .09 * fine)
         col.data[v.index].color = (*base, 1)
     me.color_attributes.active_color = col
     me.materials.append(mats["deri"])
@@ -443,7 +472,7 @@ def build_hand(side, mats):
         a, b = e.vertices
         near[a].append(b)
         near[b].append(a)
-    for _ in range(4):                          # Eklemlerde ve parmak aralarinda yumusat
+    for _ in range(22):                         # Eklemlerde ve parmak aralarinda yumusat
         old = raw
         raw = []
         for i, ws in enumerate(old):
@@ -592,7 +621,7 @@ def main():
         json.dump({"fps": FPS, "kare": FRAMES, "sure": (FRAMES - 1) / FPS, "kart": 52, "alan": 6,
                    "L": L, "W": W, "T": T, "taraf": ORDER}, f)
 
-    mats = {"deri": material("Deri", (1, 1, 1), .62), "tirnak": material("Tirnak", (.23, .17, .11), .45),
+    mats = {"deri": material("Deri", (1, 1, 1), .62), "tirnak": material("Tirnak", (.55, .37, .29), .28),
             "kumas": material("Kumas", (.022, .021, .024), .95), "kart": material("Kart", (.7, .7, .65), .5)}
     stats = []
     arms = []

@@ -13,7 +13,8 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "app", "bodrum")
-N = 1024
+N = 2048
+K = N / 1024                                  # Piksel olculu izler cozunurlukle buyur
 rng = np.random.default_rng(11)
 
 
@@ -50,8 +51,8 @@ def save(name, rgb, data=False):
 
 
 def normal(h, strength):
-    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * strength
-    dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * strength
+    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * strength * K
+    dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * strength * K
     n = np.stack([-dx, -dy, np.ones_like(h)], -1)
     return n / np.linalg.norm(n, axis=-1, keepdims=True) * .5 + .5
 
@@ -74,10 +75,10 @@ pits = step(1.7, 2.5, field(45, 70, 1.3))
 scratch = np.zeros((N, N))
 for _ in range(46):                           # Bicak izleri ve cizikler
     x0, y0, an = rng.random() * N, rng.random() * N, rng.normal(0, .8)
-    ln, wd = rng.uniform(30, 260), rng.uniform(.6, 1.8)
+    ln, wd = rng.uniform(30, 260) * K, rng.uniform(.6, 1.8) * K
     px, py = u * N - x0, v * N - y0
     a = px * math.cos(an) + py * math.sin(an)
-    b = -px * math.sin(an) + py * math.cos(an) + 6 * np.sin(a / 60)
+    b = -px * math.sin(an) + py * math.cos(an) + 6 * K * np.sin(a / 60 / K)
     scratch = np.maximum(scratch, np.exp(-(b / wd) ** 2) * step(0, 12, a) * step(0, 12, ln - a))
 stain = step(.5, 1.6, field(4, 4, 2.0))
 ringst = np.zeros((N, N))
