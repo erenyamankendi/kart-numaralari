@@ -25,9 +25,26 @@ button { font: inherit; color: var(--bone); background: #1b1712e6; border: 0; pa
 button:hover { background: #3a3226; }
 button[aria-pressed=true] { background: var(--bone); color: var(--dark); }
 button.main { min-width: 96px; }
-#start, button.main { background: var(--bulb); color: var(--dark); }
-#start:hover, button.main:hover { background: #f3bd62; }
-#start { font-size: 1.25rem; padding: 12px 34px; }
+button.main { background: var(--bulb); color: var(--dark); }
+button.main:hover { background: #f3bd62; }
+#menu { position: fixed; top: 20px; left: 28px; z-index: 1; }
+#list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; max-width: 1180px; margin-bottom: 10px; }
+#list button { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-content: start; text-align: left; padding: 14px 16px 16px; border-top: 3px solid #5b4a2c; }
+#list button:hover, #list button:focus-visible { border-top-color: var(--bulb); }
+#list b { font-size: 1.15rem; line-height: 1.2; }
+#list span { color: var(--bulb); font-weight: 400; }
+#list small { grid-column: 1 / -1; font-size: .9rem; font-weight: 400; line-height: 1.35; }
+#designer { display: grid; gap: 10px; justify-items: start; }
+#designer .group { flex-wrap: wrap; }
+#colors { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+#colors label { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+#colors input { width: 40px; height: 34px; padding: 0; border: 2px solid var(--dim); background: none; cursor: pointer; }
+.file { position: relative; background: #1b1712e6; padding: 9px 15px; cursor: pointer; }
+.file:hover { background: #3a3226; }
+.file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; font-size: 0; }
+.file:focus-within { outline: 3px solid var(--bulb); outline-offset: 3px; }
+#note { margin: 0; font-weight: 400; }
+#note:empty { display: none; }
 button:disabled { opacity: .35; cursor: default; }
 :focus-visible { outline: 3px solid var(--bulb); outline-offset: 3px; }
 [hidden] { display: none !important; }
@@ -37,4 +54,7 @@ button:disabled { opacity: .35; cursor: default; }
   h1 { font-size: 1.35rem; }
   button { padding: 8px 11px; }
   #controls { gap: 8px 14px; }
+  #menu { top: 12px; left: 14px; }
+  #list { grid-template-columns: 1fr 1fr; }
+  #list small { display: none; }
 }

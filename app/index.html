@@ -9,10 +9,11 @@
 <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 </head>
 <body>
-<canvas id="canvas" role="img" aria-label="Karanlık bir bodrumda, masanın karşısındaki iki el kart karıştırıyor"></canvas>
+<canvas id="canvas" role="img" aria-label="Karanlık bir bodrumda, masanın karşısındaki iki el kart numarası yapıyor"></canvas>
 <div id="grain" aria-hidden="true"></div>
+<button id="menu" hidden>Numaralar</button>
 <main>
-  <div id="caption" aria-live="polite"><h1 id="title">Riffle ve köprü</h1><p id="text">Işık yanıyor.</p></div>
+  <div id="caption" aria-live="polite"><h1 id="title">Bodrumdaki eller</h1><p id="text">Işık yanıyor.</p></div>
   <div id="deck" hidden>
     <div id="track">
       <div id="marks" aria-hidden="true"></div>
@@ -26,6 +27,7 @@
       </div>
       <div class="group" role="group" aria-label="Hız" id="speeds"></div>
       <div class="group">
+        <button id="watch">Baştan izle</button>
         <button id="steps" aria-pressed="false">Adım adım</button>
         <button id="prev" hidden>Önceki</button>
         <button id="again" hidden>Tekrarla</button>
@@ -34,7 +36,22 @@
       <div class="group" role="group" aria-label="Bakış" id="views"></div>
     </div>
   </div>
-  <button id="start" hidden>Göster</button>
+  <div id="home" hidden>
+    <div id="list"></div>
+    <button id="design">Desteni tasarla</button>
+  </div>
+  <div id="designer" hidden>
+    <div class="group" role="group" aria-label="Hazır desteler" id="presets"></div>
+    <div class="group" role="group" aria-label="Arka desen" id="patterns"></div>
+    <div id="colors"></div>
+    <div class="group">
+      <label class="file">Arkaya fotoğraf koy<input id="photo" type="file" accept="image/*"></label>
+      <button id="nophoto" hidden>Fotoğrafı kaldır</button>
+      <button id="reset">Sıfırla</button>
+      <button id="done" class="main">Tamam</button>
+    </div>
+    <p id="note" role="status"></p>
+  </div>
 </main>
 <script type="module" src="main.js"></script>
 </body>

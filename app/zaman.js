@@ -8,7 +8,7 @@ export const STEPS = [
   { from: 4.95, to: 5.72, name: 'Birleştir ve düzelt', text: 'Deste neredeyse toplanmış olur. İki elinle kenarlardan tut, hafifçe vurarak hizala.' },
 ];
 
-export const stepAt = (t) => STEPS.findIndex((s, i) => t < s.to || i === STEPS.length - 1);
+export const stepAt = (t, steps = STEPS) => steps.findIndex((s, i) => t < s.to || i === steps.length - 1);
 
 // Saati ilerletir. Hedefe ulaşınca durur ve reached döner.
 export function advance(clock, dt) {

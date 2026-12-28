@@ -683,4 +683,5 @@ def main():
     print("ULASAMAYAN", len(stats), sorted(stats, reverse=True)[:12])
 
 
-main()
+if __name__ == "__main__":
+    main()

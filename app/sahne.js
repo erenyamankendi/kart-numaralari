@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { faceCanvas, backCanvas } from './kartyuzu.js';
+import { loadDeck } from './deste.js';
 
 const DIR = 'bodrum/';
 const MIN_SCALE = 0.6; // Ekran kartı zorlanırsa çözünürlük en çok buraya iner
@@ -12,7 +13,15 @@ export const VIEWS = {
   karsi: { name: 'Karşıdan', pos: [0, 1.62, 3.05], at: [0, 0.26, -0.2] },
   kendi: { name: 'Kendi gözünden', pos: [0, 2.6, -2.3], at: [0, 0.02, -0.12] },
   yakin: { name: 'Yakından', pos: [0.5, 0.85, 1.55], at: [0, 0.16, 0] },
+  deste: { pos: [0, 3.15, 2.15], at: [0, 0, 0.62] },
 };
+
+// Kart sırası karışık başlar. top: en üstteki kartlar, üstten aşağı.
+function deal(top = []) {
+  const order = Array.from({ length: 52 }, (_, i) => (i * 23 + 5) % 52);
+  top.forEach((c, i) => { const at = order.indexOf(c); [order[51 - i], order[at]] = [c, order[51 - i]]; });
+  return order;
+}
 
 function gpuName(gl) {
   const info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -53,7 +62,7 @@ function cardGeometry({ L, W, T }) {
   };
   const w = (z) => z / W + 0.5, l = (u) => u / L + 0.5;
   strip(us.map((u) => [-1, 1].map((k) => [[u, T / 2, k * half(u)], [0, 1, 0], [w(k * half(u)), l(u)]])), 0);
-  strip(us.map((u) => [1, -1].map((k) => [[u, -T / 2, k * half(u)], [0, -1, 0], [w(k * half(u)), l(u)]])), 1);
+  strip(us.map((u) => [1, -1].map((k) => [[u, -T / 2, k * half(u)], [0, -1, 0], [w(-k * half(u)), l(u)]])), 1);
   for (const k of [1, -1]) strip(us.map((u) => [k, -k].map((q) => [[u, (q * T) / 2, k * half(u)], [0, 0, k], [0, 0]])), 2);
   for (const e of [1, -1]) {
     const u = (e * L) / 2, z = half(u);
@@ -69,6 +78,8 @@ function cardGeometry({ L, W, T }) {
 const BEND_HEAD = `
 attribute vec4 aPos;  // x, y, z, donus
 attribute vec4 aBend; // egim, bukulme, kart no, burulma (isareti: hangi paket)
+attribute vec4 aRot;  // kartin uzaydaki donusu (elde yapilan numaralar)
+vec3 spin(vec3 v) { vec4 q = normalize(aRot); return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 const float HALF_L = 0.44, HALF_W = 0.315;
 float twistAt(float u) { // Ic uc tam burulur, dis uc masada kalir
   return abs(aBend.w) * clamp(0.5 - sign(aBend.w) * u / (2.0 * HALF_L), 0.0, 1.0);
@@ -82,13 +93,14 @@ vec3 bendPos(vec3 p) {
   float k = abs(h) < 1e-4 ? 1.0 : sin(h) / h;
   float a = aBend.x + h, n = aBend.x + 2.0 * h;
   vec2 q = p.x * k * vec2(cos(a), sin(a)) + p.y * vec2(-sin(n), cos(n));
-  vec3 w = bendTurn(q, p.z) + aPos.xyz;
+  vec3 w = spin(bendTurn(q, p.z)) + aPos.xyz;
+  if (aBend.w == 0.0) return w;
   float r = twistAt(p.x), rc = cos(r), rs = sin(r), d = HALF_W - w.z; // Uzak uzun kenar etrafinda
   return vec3(w.x, d * rs + w.y * rc, HALF_W - d * rc + w.y * rs);
 }
 vec3 bendNormal(vec3 n, float u) {
   float a = aBend.x + aBend.y * u, c = cos(a), s = sin(a);
-  vec3 w = bendTurn(vec2(n.x * c - n.y * s, n.x * s + n.y * c), n.z);
+  vec3 w = spin(bendTurn(vec2(n.x * c - n.y * s, n.x * s + n.y * c), n.z));
   float r = twistAt(u), rc = cos(r), rs = sin(r);
   return vec3(w.x, w.y * rc - w.z * rs, w.z * rc + w.y * rs);
 }`;
@@ -136,6 +148,7 @@ function skin(mat) {
         float lum = dot(reflectedLight.directDiffuse, vec3(0.333));
         float edge = smoothstep(0.0, 0.10, lum) * (1.0 - smoothstep(0.10, 0.42, lum)); // Gölge sınırı kızarır
         reflectedLight.directDiffuse += vec3(0.035, 0.007, 0.003) * edge;
+        reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.045)); // Dar açıda beyaz leke olmasın
       }`);
   };
 }
@@ -155,13 +168,11 @@ export async function createStage(canvas) {
     for (const t of [map, normalMap, roughnessMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = aniso; t.flipY = name !== 'ahsap'; }
     return { map, normalMap, roughnessMap };
   };
-  const [meta, buf, eller, oda, wood, wall] = await Promise.all([
+  const [size, eller, oda, wood, wall] = await Promise.all([
     fetch(`${DIR}riffle.json`).then((r) => r.json()),
-    fetch(`${DIR}kartlar.bin`).then((r) => r.arrayBuffer()),
     gltf.loadAsync(`${DIR}eller.glb`), gltf.loadAsync(`${DIR}oda.glb`),
     load('ahsap', 1, 1), load('duvar', 3, 2.2),
   ]);
-  const frames = new Float32Array(buf);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#000');
@@ -203,32 +214,41 @@ export async function createStage(canvas) {
   }
 
   const mixer = new THREE.AnimationMixer(eller.scene);
-  eller.animations.forEach((c) => mixer.clipAction(c).setLoop(THREE.LoopOnce).play());
-  mixer.addEventListener('finished', () => {});
   eller.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (o.material.name === 'Deri') skin(o.material); } });
   scene.add(eller.scene);
 
   // Kartlar: tek geometri, 52 kopya. Yüzler tek dokuda.
-  const cw = 252, ch = 352, atlas = document.createElement('canvas');
-  atlas.width = cw * 13; atlas.height = ch * 4;
-  const g = atlas.getContext('2d');
-  SUITS.forEach((s, r) => RANKS.forEach((k, c) => g.drawImage(faceCanvas(k + s), c * cw, (3 - r) * ch, cw, ch)));
-  const geo = cardGeometry(meta);
+  const cw = 252, ch = 352, atlas = document.createElement('canvas'), back = document.createElement('canvas');
+  atlas.width = cw * 13; atlas.height = ch * 4; back.width = cw * 2; back.height = ch * 2;
+  const g = atlas.getContext('2d'), backMap = texture(back, aniso), faceMap = texture(atlas, aniso);
+  const edge = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+  // Destenin görünüşü: arka, yüzler ve kenar rengi yeniden çizilir.
+  async function dress(deck) {
+    const b = await backCanvas(deck);
+    back.getContext('2d').drawImage(b, 0, 0, back.width, back.height);
+    SUITS.forEach((s, r) => RANKS.forEach((k, c) => g.drawImage(faceCanvas(k + s, deck), c * cw, (3 - r) * ch, cw, ch)));
+    edge.color.set(deck.paper).multiplyScalar(0.62);
+    backMap.needsUpdate = faceMap.needsUpdate = true;
+  }
+  await dress(loadDeck());
+  const geo = cardGeometry(size);
   const aPos = new THREE.InstancedBufferAttribute(new Float32Array(52 * 4), 4);
   const aBend = new THREE.InstancedBufferAttribute(new Float32Array(52 * 4), 4);
+  const aRot = new THREE.InstancedBufferAttribute(new Float32Array(52 * 4), 4);
+  aRot.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('aRot', aRot);
   aPos.setUsage(THREE.DynamicDrawUsage); aBend.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aPos', aPos); geo.setAttribute('aBend', aBend);
   const cards = new THREE.InstancedMesh(geo, [
-    bendable(new THREE.MeshStandardMaterial({ map: texture(backCanvas(), aniso), roughness: 0.55, color: '#d9d2c2' })),
-    bendable(new THREE.MeshStandardMaterial({ map: texture(atlas, aniso), roughness: 0.55, color: '#d9d2c2' }), true),
-    bendable(new THREE.MeshStandardMaterial({ color: '#b9ae98', roughness: 0.8 })),
+    bendable(new THREE.MeshStandardMaterial({ map: backMap, roughness: 0.55, color: '#d9d2c2' })),
+    bendable(new THREE.MeshStandardMaterial({ map: faceMap, roughness: 0.55, color: '#d9d2c2' }), true),
+    bendable(edge),
   ], 52);
   for (let i = 0; i < 52; i++) cards.setMatrixAt(i, new THREE.Matrix4());
   cards.frustumCulled = false;
   cards.castShadow = cards.receiveShadow = true;
   cards.customDepthMaterial = bendable(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   scene.add(cards);
-  const order = Array.from({ length: 52 }, (_, i) => (i * 23 + 5) % 52); // Deste karışık başlar
 
   // Işık hüzmesinde toz
   const dust = new THREE.BufferGeometry(), dp = new Float32Array(150 * 3);
@@ -237,23 +257,71 @@ export async function createStage(canvas) {
   const motes = new THREE.Points(dust, new THREE.PointsMaterial({ color: '#c9ab78', size: 0.012, map: dot(), transparent: true, opacity: 0.35, depthWrite: false }));
   scene.add(motes);
 
-  const S = meta.alan, N = 52 * S;
+  // Numaralar: hareket dosyaları ilk seçildiğinde yüklenir.
+  const cache = new Map();
+  let trick = null, meta = size, show = false, light = 1; // light: havadaki kartlar ampule daha yakın
+  async function loadTrick(info) {
+    if (!cache.has(info.id)) {
+      const files = info.id === 'riffle' ? ['riffle.json', 'kartlar.bin', null] : [`${info.id}.json`, `${info.id}.bin`, `${info.id}.glb`];
+      const job = Promise.all([
+        fetch(DIR + files[0]).then((r) => r.json()), fetch(DIR + files[1]).then((r) => r.arrayBuffer()),
+        files[2] ? gltf.loadAsync(DIR + files[2]).then((m) => m.animations) : eller.animations,
+      ]).then(([m, buf, clips]) => ({ meta: m, frames: new Float32Array(buf), clips, order: deal(info.top) }));
+      cache.set(info.id, job);
+      job.catch(() => cache.delete(info.id));
+    }
+    const next = await cache.get(info.id);
+    mixer.stopAllAction();
+    next.clips.forEach((c) => mixer.clipAction(c).setLoop(THREE.LoopOnce).play());
+    trick = next; meta = next.meta; light = info.light ?? 1; views = { ...VIEWS, ...info.views }; show = false;
+    eller.scene.visible = true;
+    view('karsi');
+  }
+
   function pose(t) {
+    if (show) return;
+    const { frames, order } = trick, S = meta.alan, N = 52 * S;
     const f = Math.min(meta.kare - 1, Math.max(0, t * meta.fps)), a = Math.floor(f), b = Math.min(meta.kare - 1, a + 1), k = f - a;
     for (let i = 0; i < 52; i++) {
       const p = a * N + i * S, q = b * N + i * S, v = (n) => frames[p + n] + (frames[q + n] - frames[p + n]) * k;
-      aPos.setXYZW(i, v(0), v(2) + meta.T / 2, -v(1), v(5)); // Blender (x, y, z) -> three (x, z, -y)
-      aBend.setXYZW(i, v(3), v(4), order[i], v(6));
+      // Blender (x, y, z) -> three (x, z, -y)
+      if (S === 7) {
+        aPos.setXYZW(i, v(0), v(2) + meta.T / 2, -v(1), v(5));
+        aBend.setXYZW(i, v(3), v(4), order[i], v(6));
+        aRot.setXYZW(i, 0, 0, 0, 1);
+      } else {
+        aPos.setXYZW(i, v(0), v(2), -v(1), 0);
+        aBend.setXYZW(i, 0, v(3), order[i], 0);
+        aRot.setXYZW(i, v(4), v(6), -v(5), v(7));
+      }
     }
-    aPos.needsUpdate = aBend.needsUpdate = true;
+    aPos.needsUpdate = aBend.needsUpdate = aRot.needsUpdate = true;
     mixer.setTime(Math.min(t, meta.sure - 1e-3));
+  }
+
+  // Deste tasarlarken: eller çekilir, masada birkaç kart ve deste durur.
+  function display(on) {
+    show = on;
+    eller.scene.visible = !on;
+    if (!on) { view('karsi'); return; }
+    const faces = [0, 13, 45, 32, 22]; // Maça as, kupa as, sinek 7, karo 7, kupa 10
+    for (let i = 0; i < 52; i++) {
+      const up = i >= 47, k = i - 49;
+      if (up) aPos.setXYZW(i, 0.55 + k * 0.34, 0.006 + (k + 2) * 0.004, 0.42 + Math.abs(k) * 0.02, Math.PI / 2 - k * 0.09);
+      else if (i >= 42) aPos.setXYZW(i, -1.0 + (i - 42) * 0.26, 0.006 + (i - 42) * 0.004, -0.42, Math.PI / 2 - (i - 44) * 0.07);
+      else aPos.setXYZW(i, -0.92, 0.002 + i * size.T, 0.45, Math.PI / 2 + 0.12);
+      aBend.setXYZW(i, 0, 0, up ? faces[i - 47] : i, 0);
+      aRot.setXYZW(i, up ? 1 : 0, 0, 0, up ? 0 : 1);
+    }
+    aPos.needsUpdate = aBend.needsUpdate = aRot.needsUpdate = true;
+    view('deste');
   }
 
   // Kamera: bakış noktası etrafında sınırlı döndürme
   const goal = { pos: new THREE.Vector3(), at: new THREE.Vector3() }, look = new THREE.Vector3();
-  let yaw = 0, pitch = 0, first = true;
+  let yaw = 0, pitch = 0, first = true, views = VIEWS;
   function view(name) {
-    goal.pos.fromArray(VIEWS[name].pos); goal.at.fromArray(VIEWS[name].at); yaw = pitch = 0;
+    goal.pos.fromArray(views[name].pos); goal.at.fromArray(views[name].at); yaw = pitch = 0;
   }
   view('karsi');
   let drag = null;
@@ -290,7 +358,8 @@ export async function createStage(canvas) {
 
   const want = new THREE.Vector3(), sph = new THREE.Spherical();
   return {
-    duration: meta.sure,
+    get duration() { return meta.sure; },
+    load: loadTrick, dress, display,
     gpu: gpuName(renderer.getContext()),
     view,
     render(t, now, dt) {
@@ -303,7 +372,7 @@ export async function createStage(canvas) {
       first = false;
       camera.position.lerp(want, k); look.lerp(goal.at, k); camera.lookAt(look);
       const s = now / 1000;
-      lamp.intensity = 100 * (1 + 0.025 * Math.sin(s * 11) * Math.sin(s * 3.1) - (Math.sin(s * 0.9) * Math.sin(s * 2.3) > 0.93 ? 0.3 : 0));
+      lamp.intensity = 100 * (show ? 1 : light) * (1 + 0.025 * Math.sin(s * 11) * Math.sin(s * 3.1) - (Math.sin(s * 0.9) * Math.sin(s * 2.3) > 0.93 ? 0.3 : 0));
       motes.position.set(Math.sin(s * 0.11) * 0.15, Math.sin(s * 0.17) * 0.1, Math.cos(s * 0.09) * 0.15);
       renderer.render(scene, camera);
     },
