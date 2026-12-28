@@ -8,6 +8,7 @@ Yazdiklari:
   app/bodrum/riffle.json  sure, kare sayisi, olculer
   blender/riffle.blend    Blender'da acip izlemek icin sahne
 
+Eller gercek bir elin taramasindan gelir (el_hazirla.py; Blender Human Base Meshes, Dan Ulrich, CC0).
 Olcu: 1 birim = 10 cm. Seyirci -Y tarafinda, sihirbaz +Y tarafinda.
 Hareket su videodaki gercek ellere bakilarak kuruldu (goruntu kopyalanmadi):
 52Kards, Tabled Bridge Riffle Shuffle, https://www.youtube.com/watch?v=pG4gL5Z_z08
@@ -20,6 +21,7 @@ import os
 import random
 
 import bpy
+import numpy as np
 from mathutils import Matrix, Quaternion, Vector, noise
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -188,26 +190,29 @@ def end_point(c, t, inner=True):
 
 # ---------------------------------------------------------------- el olculeri
 # Yerel eksen: +Y parmaklar, +Z elin sirti. Sag elde basparmak -X tarafinda.
-FINGERS = {
-    "isaret": ((-.27, .93, .02), (.42, .26, .20), .083),
-    "orta": ((-.09, .97, .03), (.46, .30, .21), .085),
-    "yuzuk": ((.09, .93, .02), (.43, .28, .20), .080),
-    "serce": ((.25, .85, 0), (.33, .20, .18), .070),
+# Eklemler taramadaki avuc cizgilerinden olculdu: kok, orta, uc eklem ve parmak ucu; sonra kalinlik.
+JOINTS = {
+    "isaret": ([(-.255, .76, -.02), (-.365, 1.16, -.03), (-.40, 1.37, -.085), (-.39, 1.62, -.165)], .098),
+    "orta": ([(-.07, .80, .03), (-.09, 1.27, .037), (-.09, 1.515, -.033), (-.12, 1.76, -.11)], .105),
+    "yuzuk": ([(.11, .77, .02), (.178, 1.21, .025), (.197, 1.42, -.055), (.19, 1.67, -.155)], .099),
+    "serce": ([(.30, .73, -.015), (.49, 1.06, -.033), (.565, 1.21, -.068), (.62, 1.41, -.11)], .092),
+    "bas": ([(-.22, .12, -.17), (-.47, .43, -.28), (-.63, .70, -.365), (-.725, .935, -.418)], .110),
 }
-THUMB = ((-.20, .22, -.05), (.44, .33, .26), .100)
-SPLAY = {"isaret": -.10, "orta": -.02, "yuzuk": .06, "serce": .15}
+NAIL = {"isaret": (-.16, .56, .81), "orta": (-.20, .43, .86), "yuzuk": (.12, .52, .83), "serce": (.40, .35, .84), "bas": (-.71, -.14, .69)}
+FINGERS = ("isaret", "orta", "yuzuk", "serce")
+
+
+def joints(n, side):
+    return [Vector((x * side, y, z)) for x, y, z in JOINTS[n][0]]
 
 
 def chains(side):
-    """side=+1 sag el, -1 sol el (ayna)."""
+    """side=+1 sag el, -1 sol el (ayna). Kok, kemik boylari, kalinlik, ilk kemigin yonu, sirt yonu."""
     out = {}
-    for n, (p, ls, r) in FINGERS.items():
-        d = Vector((math.sin(SPLAY[n]) * side, math.cos(SPLAY[n]), -.05)).normalized()
-        out[n] = (Vector((p[0] * side, p[1], p[2])), ls, r, d, Vector((0, 0, 1)))
-    p, ls, r = THUMB
-    out["bas"] = (Vector((p[0] * side, p[1], p[2])), ls, r,
-                  Vector((-.70 * side, .68, -.12)).normalized(),
-                  Vector((-.55 * side, -.35, .75)).normalized())
+    for n, (_, r) in JOINTS.items():
+        q = joints(n, side)
+        pole = Vector((NAIL[n][0] * side, NAIL[n][1], NAIL[n][2])) if n == "bas" else Vector((0, 0, 1))
+        out[n] = (q[0], [(b - a).length for a, b in zip(q, q[1:])], r, (q[1] - q[0]).normalized(), pole)
     return out
 
 
@@ -223,7 +228,7 @@ def frame(d, pole):
 def solve(base, target, ls, pole, couple):
     """Uc kemikli parmagi hedefe uzatir; kemik yonlerini dondurur."""
     v = target - base
-    dist = max(.05, v.length)
+    dist = min(max(.05, v.length), .975 * sum(ls))   # Yetismeyen parmak dumduz gerilmez
 
     def tip(f):
         a, b = f, f * (1 + couple)
@@ -262,10 +267,10 @@ def natural(p, d):
     return p
 
 
-HOLD = ((.205, .128, .401, .363, -.162, .119), (.237, .052, .348, .253, -.111, .005),
-        (.047, .094, .406, .335, -.055, .068))      # deste, ayrilmis paket, son hizalama
-RIFFLE = (.283, -.123, .349, .173, -.134, -.036)
-BRIDGE = (.237, .013, .024, .083, -.018, .277)
+HOLD = ((.096, .172, .182, .255, -.220, .040), (.059, .109, .278, .439, -.090, -.054),
+        (.003, .129, .244, .361, -.168, .032))      # deste, ayrilmis paket, son hizalama
+RIFFLE = (.167, -.096, .328, .235, -.148, -.168)
+BRIDGE = (.151, -.046, .092, .127, -.154, .007)
 
 
 def open_hand(wrist, fwd, back):
@@ -276,7 +281,7 @@ def open_hand(wrist, fwd, back):
     for i, (n, a) in enumerate((("isaret", .10), ("orta", .16), ("yuzuk", .20), ("serce", .22), ("bas", .06))):
         q, ls, _, d, pole = ch[n]
         if n == "bas":
-            d = Vector((.42, .88, .10)).normalized()
+            d = Vector((.46, .86, .06)).normalized()
         z = frame(d, pole).col[2]
         q = q.copy()
         for ln in ls:
@@ -300,10 +305,15 @@ def p_hold(s, t):
     base = .10 if (top and e < .5) else .035
     z = lift + base
     d = HOLD[2] if t > PUSH0 else [lerp(a, b, e) for a, b in zip(HOLD[0], HOLD[1])]
-    return natural(pose((.44 + x * .35, .98, .40 + lift), (-.02, -1, -.02), (.10, .12, 1),
-                [(.13 + x * .55, -W / 2 - .05, z), (.28 + x * .62, -W / 2 - .06, z),
-                 (.42 + x * .62, -W / 2 - .05, z), (.55 + x * .62, -W / 2 + (.02 if x < .1 else -.04), max(.06, z)),
-                 (.17 + x * .22, W / 2 + .05, z + .02)]), d)
+    # Isaret parmagi destenin ustunde, digerleri uzak kenarda; parmak kalinligi kadar disarida.
+    pile = lift + T * (52 if top or t > PUSH0 else lerp(52, 26, ease(t, SPLIT, SPLIT + .1)))
+    if top:
+        pile -= 26 * T * ease(t, lerp(SPLIT, PLACED, .5), PLACED)
+    far = -W / 2 - .085
+    return natural(pose((.54 + x * .35, .98, .40 + lift), (-.02, -1, -.02), (.10, .12, 1),
+                [(.19 + x * .60, -.17, pile + .085), (.24 + x * .72, far, z + .03),
+                 (.40 + x * .72, far + .01, z + .03), (.55 + x * .78, far + .10, max(.07, z + .03)),
+                 (.21 + x * .30, W / 2 + .08, z + .04)]), d)
 
 
 def p_riffle(s, t):
@@ -311,14 +321,14 @@ def p_riffle(s, t):
     low, topc = card_state(lowest_held(s, t), t), card_state([c for c in CARDS if c["s"] == s][-1], t)
     done = ease(t, RIF1 - .02, RIF1 + .14)
     side = lambda p, dy, dz: Vector((abs(p[0]), p[1] + dy, max(.055, p[2] + dz)))
-    thumb = side(card_point(low, -s * .20, W / 2), .055, -.035)
+    thumb = side(card_point(low, -s * .20, W / 2), .075, -.045)
     thumb = thumb.lerp(Vector((.46, W / 2 + .06, .075)), done)
     lift = hold_theta(t) / TH_RIFFLE * (1 - done)
     return natural(pose((.78, 1.00, .44 + .08 * lift), (-.20, -1, -.12), (.22, .10, 1),
-                [side(card_point(topc, s * .02, -.06), 0, .075),
-                 side(card_point(low, s * .06, -W / 2), -.06, .03),
-                 side(card_point(low, s * .22, -W / 2), -.06, .03),
-                 side(card_point(low, s * .38, -W / 2), -.05, .03), thumb]), RIFFLE)
+                [side(card_point(topc, s * .02, -.06), 0, .095),
+                 side(card_point(low, s * .06, -W / 2), -.085, .03),
+                 side(card_point(low, s * .22, -W / 2), -.085, .03),
+                 side(card_point(low, s * .38, -W / 2), -.075, .03), thumb]), RIFFLE)
 
 
 def p_bridge(s, t):
@@ -329,9 +339,9 @@ def p_bridge(s, t):
     # Sag el: ortadan bastirir. Isaret ustte kivrik, basparmak ve orta parmak iki uzun kenarda, serce dis ucta.
     z = lambda x: arch_top(x, t)
     return natural(pose((.70, .82, top + .40), (-.42, -1, -.26), (.30, -.10, 1),
-                [(.05, -.05, top + .07), (.12, -W / 2 - .06, max(.07, z(.12) - .10)),
-                 (.30, -W / 2 - .06, max(.06, z(.30) - .13)), (lerp(.47, end - .05, ease(t, UP0, UP1)), -W / 2 - .07, .075),
-                 (.12, W / 2 + .055, max(.07, z(.12) - .09))]), BRIDGE)
+                [(.05, -.05, top + .09), (.12, -W / 2 - .085, max(.07, z(.12) - .10)),
+                 (.30, -W / 2 - .085, max(.06, z(.30) - .13)), (lerp(.47, end - .05, ease(t, UP0, UP1)), -W / 2 - .07, .075),
+                 (.12, W / 2 + .08, max(.07, z(.12) - .09))]), BRIDGE)
 
 
 def p_square(s, t):
@@ -384,19 +394,6 @@ def active(ob):
     bpy.context.view_layer.objects.active = ob
 
 
-def blobs(points):
-    """(merkez, yaricap, z-basiklik) kurelerini tek mesh yapar."""
-    import bmesh
-    bm = bmesh.new()
-    for c, r, sq in points:
-        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r,
-                                   matrix=Matrix.Translation(c) @ Matrix.Diagonal((1, 1, sq, 1)))
-    me = bpy.data.meshes.new("El")
-    bm.to_mesh(me)
-    bm.free()
-    return me
-
-
 def build_hand(side, mats):
     name = "Sag" if side == 1 else "Sol"
     ch = chains(side)
@@ -417,93 +414,72 @@ def build_hand(side, mats):
         rest[n] = Matrix.Translation(head) @ m.to_4x4()
     bone("el", Vector((0, 0, 0)), Vector((0, 1, 0)), .6, Vector((0, 0, 1)), None)
     bone("kol", Vector((0, 0, 0)), Vector((0, -1, 0)), 1.2, Vector((0, 0, 1)), "el")
-    pts, joints = [], []
+    bends = []
     for n, (p, ls, r, d, pole) in ch.items():
-        # Dinlenme durusunda hafif kivrik parmak
-        q, parent, f = p.copy(), "el", 0
-        z = frame(d, pole).col[2]
-        for i, ln in enumerate(ls):
-            dd = (d * math.cos(f) - z * math.sin(f)).normalized()
-            bone(f"{n}{i + 1}", q, dd, ln, pole, parent)
-            r0 = r * (1.02, .93, .84)[i]
-            r1 = r * (.93, .84, .70)[i]
-            steps = 18
-            for k in range(steps):
-                u = k / (steps - 1)
-                bulge = 1 + .10 * max(0, 1 - abs(u) * 5) * (i > 0)
-                end = ln - (r1 if i == 2 else 0)
-                pts.append((q + dd * end * u, lerp(r0, r1, u) * bulge, 1))
-            joints.append(q.copy())
-            q, parent, f = q + dd * ln, f"{n}{i + 1}", f + .12
-        if n != "bas":
-            wr = Vector((p.x * .55, .05, 0))
-            for k in range(28):
-                u = k / 27
-                pts.append((wr.lerp(p, u), lerp(.135, r * 1.12, u), .82))
-    for x, y, zz, r in ((-.17, .30, -.05, .155), (-.22, .46, -.05, .13), (.17, .32, -.04, .15), (.19, .52, -.03, .13), (0, .5, -.02, .15)):
-        pts.append((Vector((x * side, y, zz)), r, .85))
-    for k in range(25):
-        pts.append((Vector((0, -.0233 * k, 0)), lerp(.17, .185, k / 24), .82))
-    for k in range(22):
-        for x in (-.07, .07):
-            pts.append((Vector((x, -.025 * k, 0)), .155, .85))
+        q, parent = joints(n, side), "el"
+        for i in range(3):
+            bone(f"{n}{i + 1}", q[i], (q[i + 1] - q[i]).normalized(), ls[i], pole, parent)
+            parent = f"{n}{i + 1}"
+        bends += q[:3]
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    ob = bpy.data.objects.new("El" + name, blobs(pts))
+    src = np.load(os.path.join(ROOT, "blender", "el.npz"))
+    co, quads = src["co"].astype(float), src["f"]
+    quads = quads[(co[quads][:, :, 1] > -.27).all(1)]        # Gerisi kol agzinin icinde kalir
+    used, quads = np.unique(quads, return_inverse=True)
+    co, quads = co[used], quads.reshape(-1, 4)
+    co[:, 0] *= side
+    if side == -1:
+        quads = quads[:, ::-1]
+    me = bpy.data.meshes.new("El")
+    me.from_pydata(co.tolist(), [], quads.tolist())
+    ob = bpy.data.objects.new("El" + name, me)
     bpy.context.collection.objects.link(ob)
     active(ob)
-    for kind, kw in (("REMESH", {"mode": "VOXEL", "voxel_size": .0125}),
-                     ("SMOOTH", {"factor": .5, "iterations": 9}),
-                     ("DECIMATE", {"ratio": .30})):
-        md = ob.modifiers.new(kind, kind)
-        for k, v in kw.items():
-            setattr(md, k, v)
-        bpy.ops.object.modifier_apply(modifier=md.name)
-    me = ob.data
-    # --- eklem kirisiklari ve tendonlar
     me.update()
-    axes = []
-    for n, (p, ls, r, d, pole) in ch.items():
-        for i in (2, 3):
-            m = rest[f"{n}{i}"]
-            axes.append((m.to_translation(), m.to_3x3().col[1].copy(), m.to_3x3().col[2].copy(), r))
-    moves = []
-    for v in me.vertices:
-        off = 0
-        for q, along, up, r in axes:
-            w = v.co - q
-            if w.length < r * 1.7:
-                a = w.dot(along)
-                topside = max(0, v.normal.dot(up))
-                for c in (-.028, 0, .026):                      # Ustte uc cizgi
-                    off -= .0035 * topside * math.exp(-((a - c) / .0075) ** 2)
-                off -= .0065 * max(0, -v.normal.dot(up)) * math.exp(-(a / .009) ** 2)
-        if .25 < v.co.y < .95 and v.normal.z > .3:
-            for n in FINGERS:
-                px = FINGERS[n][0][0] * side * (.55 + .45 * v.co.y / .93)
-                off += .007 * math.exp(-((v.co.x - px) / .028) ** 2) * v.normal.z * ease(v.co.y, .25, .6)
-        moves.append(v.normal * off)
-    for v, mv in zip(me.vertices, moves):
-        v.co += mv
+    # --- deri rengi: avuc acik, eklem ve uclar pembe, cizgiler koyu, tirnaklar ayri
+    near = [[] for _ in me.vertices]
+    for e in me.edges:
+        a, b = e.vertices
+        near[a].append(b)
+        near[b].append(a)
+    # Taramada basparmak ile isaret arasindaki deri kendi icine katlaniyor; el kapaninca yarik gibi durur, duzlestir.
+    fold = Vector((-.36 * side, .54, -.12))
+    soft = [max(0, min(1, (.34 - (v.co - fold).length) / .20)) for v in me.vertices]
+    for _ in range(40):
+        pos = [v.co.copy() for v in me.vertices]
+        for i, w in enumerate(soft):
+            if w > 0:
+                me.vertices[i].co = pos[i].lerp(sum((pos[q] for q in near[i]), Vector()) / len(near[i]), .6 * w)
     me.update()
-    tip_ends = [rest[n + "3"] @ Vector((0, c[1][2], 0)) for n, c in ch.items()]
-    # --- deri rengi (kose renkleri)
+    cav = [(sum((me.vertices[q].co for q in near[v.index]), Vector()) / max(1, len(near[v.index])) - v.co).dot(v.normal) / .03
+           for v in me.vertices]
+    for _ in range(2):
+        cav = [.5 * c + .5 * sum(cav[q] for q in near[i]) / max(1, len(near[i])) for i, c in enumerate(cav)]
+    tips = {n: joints(n, side) for n in JOINTS}
     col = me.color_attributes.new("Renk", "FLOAT_COLOR", "POINT")
     for v in me.vertices:
         p = v.co
-        near = min((p - q).length for q in joints)
-        red = max(0, 1 - near / .10) * (1 if v.normal.z > -.2 else .4)
-        g = noise.fractal(p * 7 + Vector((side * 9, 0, 0)), .8, 2.1, 4)
+        palm = ease(-v.normal.z, -.1, .6)
+        red = max(0, 1 - min((p - q).length for q in bends) / .15) * (1 - .5 * palm)
+        blush = max(0, 1 - min((p - q[3]).length for q in tips.values()) / .24)
+        mott = noise.noise(p * 11 + Vector((3, side, 0)))
         fine = noise.noise(p * 38)
-        dirt = min(1, max(0, .25 + g * .75))
-        tipd = min((p - q).length for q in tip_ends)
-        blush = max(0, 1 - tipd / .22)                      # Parmak uclari pembe
-        mott = noise.noise(p * 13 + Vector((3, side, 0)))   # Kan dolasimi lekeleri
-        base = Vector((.43, .255, .175)).lerp(Vector((.44, .165, .115)), min(1, red * .75 + blush * .65))
-        base = base.lerp(Vector((.47, .20, .15)), max(0, mott) * .35)
-        vein = abs(noise.noise(Vector((p.x * 5.5 + side * 3, p.y * 2.2, 4)))) if v.normal.z > .4 and .1 < p.y < .9 else 1
-        base = base.lerp(Vector((.33, .29, .27)), .30 * max(0, 1 - vein / .05))
-        base = base.lerp(Vector((.30, .17, .115)), dirt * .32) * (1 + .09 * fine)
+        g = noise.fractal(p * 6 + Vector((side * 9, 0, 0)), .8, 2.1, 4)
+        base = Vector((.43, .245, .165)).lerp(Vector((.49, .275, .205)), palm)
+        base = base.lerp(Vector((.45, .165, .115)), min(1, red * .60 + blush * .60))
+        base = base.lerp(Vector((.47, .195, .145)), max(0, mott) * .35)
+        vein = abs(noise.noise(Vector((p.x * 4.5 + side * 3, p.y * 1.8, 4)))) if v.normal.z > .4 and .05 < p.y < .75 else 1
+        base = base.lerp(Vector((.30, .24, .215)), .28 * max(0, 1 - vein / .06))
+        base = base.lerp(Vector((.27, .13, .085)), min(.6, max(0, cav[v.index]) * 5) + .10 * max(0, g)) * (1 + .06 * fine)
+        for n, q in tips.items():
+            up = Vector((NAIL[n][0] * side, NAIL[n][1], NAIL[n][2])).normalized()
+            ax = (q[3] - q[2]).normalized()
+            w = p - q[3]
+            h, across = w.dot(ax), (w - ax * w.dot(ax) - up * w.dot(up)).length
+            r = JOINTS[n][1]
+            if -r * 1.25 < h < r * .35 and across < r * .62 and v.normal.dot(up) > .72:
+                base = Vector((.60, .345, .275)) if h < r * .12 else Vector((.66, .55, .44))
         col.data[v.index].color = (*base, 1)
     me.color_attributes.active_color = col
     me.materials.append(mats["deri"])
@@ -512,6 +488,7 @@ def build_hand(side, mats):
 
     # --- agirliklar: kemik parcasina uzaklik
     segs = {b.name: (b.head_local.copy(), b.tail_local.copy()) for b in arm.data.bones}
+    meta = [(Vector((c[0].x * .45, .0, -.02)), c[0]) for n, c in ch.items() if n != "bas"]   # Tarak kemikleri
     rad = {n + str(i + 1): c[2] for n, c in ch.items() for i in range(3)}
     groups = {n: ob.vertex_groups.new(name=n) for n in segs}
     raw = []
@@ -523,7 +500,8 @@ def build_hand(side, mats):
             d = (v.co - a - ab * u).length
             if n == "el":
                 # Avuc genis: uzakligi govdeye gore say
-                d = max(0, abs(v.co.x) - .24) + max(0, v.co.y - .80) + max(0, -v.co.y) * 1.2 + .03
+                d = min((v.co - p - (q - p) * min(1, max(0, (v.co - p).dot(q - p) / (q - p).length_squared))).length for p, q in meta)
+                d = max(0, d - .15) + max(0, -v.co.y) * 1.2 + .03
             if n == "kol":
                 d = max(0, v.co.y + .05) * 1.5 + .03
             if n in rad:
@@ -534,15 +512,14 @@ def build_hand(side, mats):
         ws = {n: q for n, q in ws.items() if n not in rad or n[:-1] == own}
         tot = sum(ws.values())
         raw.append({n: w / tot for n, w in ws.items()})
-    near = [[] for _ in me.vertices]
-    for e in me.edges:
-        a, b = e.vertices
-        near[a].append(b)
-        near[b].append(a)
-    for _ in range(22):                         # Eklemlerde ve parmak aralarinda yumusat
+    web = [(v.co - fold).length < .38 for v in me.vertices]
+    for step in range(90):                      # Eklemlerde az, basparmak ile isaret arasindaki deride cok yumusat
         old = raw
         raw = []
         for i, ws in enumerate(old):
+            if step > 7 and not web[i]:
+                raw.append(ws)
+                continue
             out = {n: w * .5 for n, w in ws.items()}
             for q in near[i]:
                 for n, w in old[q].items():
@@ -555,17 +532,10 @@ def build_hand(side, mats):
             if w / tot > .01:
                 groups[n].add([i], w / tot, "REPLACE")
 
-    # --- tirnaklar ve kol agzi ayri parcalar
+    # --- kol agzi ayri parca
     parts = []
-    for n, (p, ls, r, d, pole) in ch.items():
-        m = rest[n + "3"]
-        nm = blobs([(Vector((0, 0, 0)), 1, 1)])
-        nail = bpy.data.objects.new("Tirnak", nm)
-        nm.transform(m @ Matrix.Translation((0, ls[2] - r * .82, r * .56)) @ Matrix.Rotation(-.16, 4, "X")
-                     @ Matrix.Diagonal((r * .52, r * .66, r * .17, 1)))
-        nm.materials.append(mats["tirnak"])
-        parts.append((nail, n + "3"))
     prof = [(.02, .235), (-.02, .265), (-.10, .262), (-.16, .285), (-.30, .275), (-.42, .305), (-.62, .30), (-.9, .335), (-1.4, .36), (-2.6, .42)]
+    prof = [(y, r * (1.36 if y > -.5 else 1.26)) for y, r in prof]
     vs, fs, seg = [], [], 18
     for i, (y, r) in enumerate(prof):
         for a in range(seg):
@@ -688,7 +658,7 @@ def main():
         json.dump({"fps": FPS, "kare": FRAMES, "sure": (FRAMES - 1) / FPS, "kart": 52, "alan": 7,
                    "L": L, "W": W, "T": T, "taraf": ORDER}, f)
 
-    mats = {"deri": material("Deri", (1, 1, 1), .62), "tirnak": material("Tirnak", (.55, .37, .29), .28),
+    mats = {"deri": material("Deri", (1, 1, 1), .62), 
             "kumas": material("Kumas", (.022, .021, .024), .95), "kart": material("Kart", (.7, .7, .65), .5)}
     stats = []
     arms = []
