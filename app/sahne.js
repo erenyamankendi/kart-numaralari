@@ -124,7 +124,7 @@ function skin(mat) {
       float skinH(vec3 p) { return vn(p * vec3(110.0, 190.0, 110.0)) * 0.6 + vn(p * vec3(260.0, 300.0, 260.0)) * 0.4; }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {
-        float h = skinH(vRest) * 0.00075;
+        float h = skinH(vRest) * 0.0013;
         vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
         vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
         float det = dot(sx, r1);

@@ -254,6 +254,38 @@ def pose(wrist, fwd, back, tips):
             "t": [Vector(p) for p in tips]}  # isaret, orta, yuzuk, serce, bas
 
 
+def natural(p, d):
+    """Bilegi gercek eklem sinirlarina gore tasir ve cevirir; parmak uclari yerinde kalir.
+    d: x, y, z, egim, donus, yatis. Degerler basparmak ~45, diger parmaklar ~70 dereceyi asmasin diye hesaplandi."""
+    q = Quaternion((1, 0, 0), d[3]) @ Quaternion((0, 0, 1), d[4]) @ Quaternion((0, 1, 0), d[5])
+    p["w"], p["f"], p["b"] = p["w"] + Vector(d[:3]), q @ p["f"].normalized(), q @ p["b"]
+    return p
+
+
+HOLD = ((.205, .128, .401, .363, -.162, .119), (.237, .052, .348, .253, -.111, .005),
+        (.047, .094, .406, .335, -.055, .068))      # deste, ayrilmis paket, son hizalama
+RIFFLE = (.283, -.123, .349, .173, -.134, -.036)
+BRIDGE = (.237, .013, .024, .083, -.018, .277)
+
+
+def open_hand(wrist, fwd, back):
+    """Hafif kivrik, acik sol el: uclar elin kendi ekseninde dogal durusundan gelir."""
+    p = pose(wrist, fwd, back, [(0, 0, 0)] * 5)
+    hm = Matrix.Translation(p["w"]) @ frame(p["f"].normalized(), p["b"]).to_4x4()
+    ch = chains(-1)
+    for i, (n, a) in enumerate((("isaret", .10), ("orta", .16), ("yuzuk", .20), ("serce", .22), ("bas", .06))):
+        q, ls, _, d, pole = ch[n]
+        if n == "bas":
+            d = Vector((.42, .88, .10)).normalized()
+        z = frame(d, pole).col[2]
+        q = q.copy()
+        for ln in ls:
+            q += (d * math.cos(a) - z * math.sin(a)) * ln
+            a += .20 if n != "bas" else .16
+        p["t"][i] = hm @ q
+    return p
+
+
 def p_rest(s, t):
     return pose((1.12, 1.02, .16), (-.10, -1, -.03), (.05, 0, 1),
                 [(.86, -.62, .07), (1.02, -.72, .07), (1.19, -.66, .07), (1.36, -.50, .06), (.52, .02, .08)])
@@ -267,10 +299,11 @@ def p_hold(s, t):
     x = .47 * (e if s == -1 or t > PUSH0 else ease(t, SPLIT + .12, PLACED))
     base = .10 if (top and e < .5) else .035
     z = lift + base
-    return pose((.44 + x * .35, .98, .40 + lift), (-.02, -1, -.02), (.10, .12, 1),
+    d = HOLD[2] if t > PUSH0 else [lerp(a, b, e) for a, b in zip(HOLD[0], HOLD[1])]
+    return natural(pose((.44 + x * .35, .98, .40 + lift), (-.02, -1, -.02), (.10, .12, 1),
                 [(.13 + x * .55, -W / 2 - .05, z), (.28 + x * .62, -W / 2 - .06, z),
                  (.42 + x * .62, -W / 2 - .05, z), (.55 + x * .62, -W / 2 + (.02 if x < .1 else -.04), max(.06, z)),
-                 (.17 + x * .22, W / 2 + .05, z + .02)])
+                 (.17 + x * .22, W / 2 + .05, z + .02)]), d)
 
 
 def p_riffle(s, t):
@@ -281,27 +314,24 @@ def p_riffle(s, t):
     thumb = side(card_point(low, -s * .20, W / 2), .055, -.035)
     thumb = thumb.lerp(Vector((.46, W / 2 + .06, .075)), done)
     lift = hold_theta(t) / TH_RIFFLE * (1 - done)
-    return pose((.78, 1.00, .44 + .08 * lift), (-.20, -1, -.12), (.22, .10, 1),
+    return natural(pose((.78, 1.00, .44 + .08 * lift), (-.20, -1, -.12), (.22, .10, 1),
                 [side(card_point(topc, s * .02, -.06), 0, .075),
                  side(card_point(low, s * .06, -W / 2), -.06, .03),
                  side(card_point(low, s * .22, -W / 2), -.06, .03),
-                 side(card_point(low, s * .38, -W / 2), -.05, .03), thumb])
+                 side(card_point(low, s * .38, -W / 2), -.05, .03), thumb]), RIFFLE)
 
 
 def p_bridge(s, t):
     top, end = arch_top(0, t), arch_end(t)
     if s == 1:
         # Sol el: dis ucta duvar. Parmaklar uzanir, serce masaya yakin.
-        up = ease(t, UP0, UP1)
-        return pose((end + .25, 1.10, .31), (-.10, -1, -.05), (1, 0, .12),
-                    [(end + .11, -.70, .40), (end + .09, -.76, .27), (end + .08, -.68, .16), (end + .08, -.46, .08),
-                     (end + .10, .16, .50 + .06 * up)])
+        return open_hand((end + .19, .92, .34), (-.05, -1, -.02), (1, 0, .10))
     # Sag el: ortadan bastirir. Isaret ustte kivrik, basparmak ve orta parmak iki uzun kenarda, serce dis ucta.
     z = lambda x: arch_top(x, t)
-    return pose((.70, .82, top + .40), (-.42, -1, -.26), (.30, -.10, 1),
+    return natural(pose((.70, .82, top + .40), (-.42, -1, -.26), (.30, -.10, 1),
                 [(.05, -.05, top + .07), (.12, -W / 2 - .06, max(.07, z(.12) - .10)),
-                 (.30, -W / 2 - .06, max(.06, z(.30) - .13)), (end - .05, -W / 2 - .07, .075),
-                 (.12, W / 2 + .055, max(.07, z(.12) - .09))])
+                 (.30, -W / 2 - .06, max(.06, z(.30) - .13)), (lerp(.47, end - .05, ease(t, UP0, UP1)), -W / 2 - .07, .075),
+                 (.12, W / 2 + .055, max(.07, z(.12) - .09))]), BRIDGE)
 
 
 def p_square(s, t):
@@ -313,7 +343,7 @@ def p_square(s, t):
 
 
 KEYS = {s: [(0, p_rest), (.12, p_rest), (GRIP, p_hold), (PLACED, p_hold), (PLACED + .22, p_riffle),
-            (RIF1 + .16, p_riffle), (UP0 - .04, p_bridge), (CAS1 + (.16 if s == -1 else .30), p_bridge),
+            (RIF1 + .16, p_riffle), (UP0 - .04, p_bridge), (CAS1 + .14, p_bridge),
             (PUSH1 + .05, p_square), (SQ1, p_square), (REST, p_rest), (END + 1, p_rest)] for s in (-1, 1)}
 
 
@@ -328,7 +358,12 @@ def hand_pose(s, t):
         b, k = f1(s, t), ease(t, t0, t1)
         hop = .07 * math.sin(math.pi * k)  # Parmaklar kartlarin icinden gecmesin
         out = {n: a[n].lerp(b[n], k) for n in "wfb"}
-        out["t"] = [p.lerp(q, k) + Vector((0, 0, hop)) for p, q in zip(a["t"], b["t"])]
+        # Uclar elin kendi ekseninde gecis yapar; el donerken parmaklar buzulmez.
+        hm = lambda p: Matrix.Translation(p["w"]) @ frame(p["f"].normalized(), p["b"]).to_4x4()
+        ia, ib, m = hm(a).inverted(), hm(b).inverted(), hm(out)
+        out["t"] = [m @ (ia @ p).lerp(ib @ q, k) + Vector((0, 0, hop)) for p, q in zip(a["t"], b["t"])]
+        for q in out["t"]:
+            q.z = max(q.z, .06)
     f = lambda v: Vector((v.x * s, v.y, v.z))
     return f(out["w"]), f(out["f"]).normalized(), f(out["b"]), [f(p) for p in out["t"]]
 
@@ -451,6 +486,7 @@ def build_hand(side, mats):
     for v, mv in zip(me.vertices, moves):
         v.co += mv
     me.update()
+    tip_ends = [rest[n + "3"] @ Vector((0, c[1][2], 0)) for n, c in ch.items()]
     # --- deri rengi (kose renkleri)
     col = me.color_attributes.new("Renk", "FLOAT_COLOR", "POINT")
     for v in me.vertices:
@@ -460,7 +496,11 @@ def build_hand(side, mats):
         g = noise.fractal(p * 7 + Vector((side * 9, 0, 0)), .8, 2.1, 4)
         fine = noise.noise(p * 38)
         dirt = min(1, max(0, .25 + g * .75))
-        base = Vector((.52, .335, .245)).lerp(Vector((.50, .215, .155)), red * .6)
+        tipd = min((p - q).length for q in tip_ends)
+        blush = max(0, 1 - tipd / .22)                      # Parmak uclari pembe
+        mott = noise.noise(p * 13 + Vector((3, side, 0)))   # Kan dolasimi lekeleri
+        base = Vector((.43, .255, .175)).lerp(Vector((.44, .165, .115)), min(1, red * .75 + blush * .65))
+        base = base.lerp(Vector((.47, .20, .15)), max(0, mott) * .35)
         vein = abs(noise.noise(Vector((p.x * 5.5 + side * 3, p.y * 2.2, 4)))) if v.normal.z > .4 and .1 < p.y < .9 else 1
         base = base.lerp(Vector((.33, .29, .27)), .30 * max(0, 1 - vein / .05))
         base = base.lerp(Vector((.30, .17, .115)), dirt * .32) * (1 + .09 * fine)
