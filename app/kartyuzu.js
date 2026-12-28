@@ -1,7 +1,7 @@
-// Kart yüzlerini ve arkasını tuvale çizer. Hazır görsel kullanılmaz.
+// Kart yüzlerini ve arkasını tuvale çizer; Yaman'ın kırmızı destesine benzetildi. Hazır görsel kullanılmaz.
 
 const W = 504, H = 704;
-const RED = '#b5203a', INK = '#1c2444';
+const RED = '#c01c36', INK = '#17171a';
 
 function suitPath(c, suit, x, y, s) {
   c.save();
@@ -65,9 +65,11 @@ export function faceCanvas(id) {
     c.textAlign = 'center'; c.textBaseline = 'middle';
     const twice = (fn) => { for (const a of [0, Math.PI]) { c.save(); c.translate(W / 2, H / 2); c.rotate(a); fn(); c.restore(); } };
     twice(() => {
-      c.font = `700 ${rank === '10' ? 98 : 122}px Cambria, 'Times New Roman', serif`;
-      c.fillText(rank, -W / 2 + 60, -H / 2 + 66);
-      suitPath(c, suit, -W / 2 + 60, -H / 2 + 166, 76);
+      for (const x of [-W / 2 + 46, W / 2 - 46]) { // İndeks dört köşede, ince ve düz yazı
+        c.save(); c.translate(x, -H / 2 + 62); if (rank === '10') c.scale(0.74, 1);
+        c.font = '400 84px Arial, Helvetica, sans-serif'; c.fillText(rank, 0, 0); c.restore();
+        suitPath(c, suit, x, -H / 2 + 134, 52);
+      }
     });
     if (rank === 'A') suitPath(c, suit, W / 2, H / 2, 250);
     else if (PIPS[rank]) {
@@ -76,9 +78,9 @@ export function faceCanvas(id) {
         suitPath(c, suit, 0, 0, 92); c.restore();
       }
     } else {
-      c.strokeStyle = c.fillStyle; c.lineWidth = 4; c.strokeRect(118, 70, W - 236, H - 140);
-      c.save(); c.globalAlpha = 0.1; c.fillRect(118, 70, W - 236, H - 140); c.restore();
-      c.beginPath(); c.moveTo(118, H / 2 + 60); c.lineTo(W - 118, H / 2 - 60); c.stroke();
+      c.strokeStyle = c.fillStyle; c.lineWidth = 4; c.strokeRect(92, 70, W - 184, H - 140);
+      c.save(); c.globalAlpha = 0.1; c.fillRect(92, 70, W - 184, H - 140); c.restore();
+      c.beginPath(); c.moveTo(92, H / 2 + 60); c.lineTo(W - 92, H / 2 - 60); c.stroke();
       twice(() => {
         c.save(); c.translate(0, -212); crown(c, rank); c.restore();
         c.font = "700 150px Cambria, 'Times New Roman', serif";
@@ -89,15 +91,43 @@ export function faceCanvas(id) {
   });
 }
 
+// Geniş beyaz kenar, örgülü kırmızı bordür, içinde dalgalı çizgilerin çevirdiği çiçekler.
 export function backCanvas() {
   return draw((c) => {
+    const X = 50, Y = 56, B = 32, x0 = X + B, y0 = Y + B, w = W - 2 * x0, h = H - 2 * y0;
     c.fillStyle = '#fbfbf8'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#c42a43'; c.fillRect(X, Y, W - 2 * X, H - 2 * Y);
+
+    c.strokeStyle = '#eeb3ba'; c.lineWidth = 2;
+    const braid = (len) => { // Bordürün bir kenarı: iç içe eğik çizgiler
+      for (let a = 0; a < len; a += 12) { c.beginPath(); c.moveTo(a, 5); c.lineTo(a + 9, 14); c.lineTo(a, 23); c.stroke(); }
+    };
+    for (const turn of [0, Math.PI]) {
+      c.save(); c.translate(W / 2, H / 2); c.rotate(turn);
+      c.save(); c.translate(-W / 2 + X + 6, -H / 2 + Y); braid(W - 2 * X - 18); c.restore();
+      c.save(); c.translate(-W / 2 + X, H / 2 - Y - B); c.rotate(-Math.PI / 2); braid(H - 2 * Y - 2 * B - 6); c.restore();
+      c.restore();
+    }
+    c.strokeStyle = '#f7dfe1'; c.lineWidth = 3; c.strokeRect(x0, y0, w, h);
+
     c.save();
-    c.beginPath(); c.rect(30, 30, W - 60, H - 60); c.clip();
-    c.fillStyle = '#26397f'; c.fillRect(0, 0, W, H);
-    c.strokeStyle = '#dfe5f5'; c.lineWidth = 3;
-    for (let y = 30; y <= H; y += 46) for (let x = 30 - 37; x <= W + 37; x += 74) {
-      for (const r of [36, 24, 12]) { c.beginPath(); c.arc(x + ((y - 30) / 46 % 2 ? 37 : 0), y, r, Math.PI, 0); c.stroke(); }
+    c.beginPath(); c.rect(x0, y0, w, h); c.clip();
+    c.fillStyle = '#d4586a'; c.fillRect(x0, y0, w, h);
+    const n = 10, s = w / n, rows = 6, P = h / rows, at = (i, y) => x0 + i * s + (i % 2 ? 1 : -1) * s * 0.42 * Math.cos(2 * Math.PI * y / P);
+    for (const [style, width] of [['#f6dcdf', 8], ['#c9405a', 2]]) {
+      c.strokeStyle = style; c.lineWidth = width;
+      for (let i = 0; i <= n; i++) {
+        c.beginPath();
+        for (let y = 0; y <= h; y += 3) c.lineTo(at(i, y), y0 + y);
+        c.stroke();
+      }
+    }
+    for (let i = 0; i < n; i++) for (let k = 0; k <= rows; k++) {
+      const x = x0 + (i + 0.5) * s, wide = y0 + (k + (i % 2 ? 0.5 : 0)) * P, tight = y0 + (k + (i % 2 ? 0 : 0.5)) * P;
+      c.strokeStyle = '#f3ccd1'; c.lineWidth = 2.5;
+      for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3; c.beginPath(); c.ellipse(x + 10 * Math.cos(a), wide + 12 * Math.sin(a), 6, 7, a, 0, 7); c.stroke(); }
+      c.fillStyle = '#b81f3a'; c.beginPath(); c.arc(x, wide, 5.5, 0, 7); c.fill();
+      c.beginPath(); c.arc(x, tight, 5, 0, 7); c.fill();
     }
     c.restore();
   });

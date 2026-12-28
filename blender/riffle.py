@@ -466,8 +466,10 @@ def build_hand(side, mats):
         mott = noise.noise(p * 11 + Vector((3, side, 0)))
         fine = noise.noise(p * 38)
         g = noise.fractal(p * 6 + Vector((side * 9, 0, 0)), .8, 2.1, 4)
-        base = Vector((.43, .245, .165)).lerp(Vector((.49, .275, .205)), palm)
-        base = base.lerp(Vector((.45, .165, .115)), min(1, red * .60 + blush * .60))
+        base = Vector((.355, .205, .130)).lerp(Vector((.44, .245, .180)), palm)
+        base = base.lerp(Vector((.40, .150, .105)), min(1, red * .45 + blush * .60))
+        tan = max(0, 1 - min((p - q[1]).length for n, q in tips.items() if n != "bas") / .17) * (1 - palm)
+        base = base.lerp(Vector((.235, .110, .060)), .55 * tan * (.7 + .6 * abs(fine)))      # Orta eklemlerin ustu daha esmer
         base = base.lerp(Vector((.47, .195, .145)), max(0, mott) * .35)
         vein = abs(noise.noise(Vector((p.x * 4.5 + side * 3, p.y * 1.8, 4)))) if v.normal.z > .4 and .05 < p.y < .75 else 1
         base = base.lerp(Vector((.30, .24, .215)), .28 * max(0, 1 - vein / .06))
@@ -479,7 +481,7 @@ def build_hand(side, mats):
             h, across = w.dot(ax), (w - ax * w.dot(ax) - up * w.dot(up)).length
             r = JOINTS[n][1]
             if -r * 1.25 < h < r * .35 and across < r * .62 and v.normal.dot(up) > .72:
-                base = Vector((.60, .345, .275)) if h < r * .12 else Vector((.66, .55, .44))
+                base = Vector((.52, .295, .245)) if h < r * .12 else Vector((.62, .51, .42))
         col.data[v.index].color = (*base, 1)
     me.color_attributes.active_color = col
     me.materials.append(mats["deri"])
