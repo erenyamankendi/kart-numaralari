@@ -20,6 +20,21 @@ export const TRICKS = [
     ],
   },
   {
+    id: 'doner', name: 'Döner tek el kesme', level: 'Orta', light: 0.8, text: 'Üst yarı parmaklarının üstünde yarım tur atar, alt yarı açılıp onun üstüne kapanır.',
+    views: {
+      karsi: { name: 'Karşıdan', pos: [-0.1, 1.75, 2.45], at: [-0.12, 0.8, 0] },
+      kendi: { name: 'Kendi gözünden', pos: [-0.2, 2.85, -1.35], at: [-0.12, 0.8, 0.05] },
+      yakin: { name: 'Yakından', pos: [0.3, 1.95, 1.45], at: [-0.12, 0.86, 0.02] },
+    },
+    steps: [
+      { from: 0.1, to: 0.9, name: 'Parmak uçlarında tut', text: 'Desteyi avucuna oturtma, arada boşluk kalsın. İşaret parmağın kısa kenarda, başparmağın uzun kenarda dursun. Öbür parmaklar karşı tarafı tutsun.' },
+      { from: 0.9, to: 1.14, name: 'Üst yarıyı ayır', text: 'Başparmağınla destenin üst yarısını hafifçe kaldırıp yana kaydır. Alt yarı işaret ve serçe parmağının arasında kalır.' },
+      { from: 1.14, to: 1.74, name: 'Üst yarıyı çevir', text: 'Üst yarıyı işaret parmağının çevresinde döndür. Orta parmağın alttan taşır, yüzük parmağın öbür kenara geçip iter. Yarım tur atınca bu yarı parmaklarının üstüne yatar.' },
+      { from: 1.74, to: 2.18, name: 'Alt yarıyı aç', text: 'Başparmağını dışarı aç. Alt yarı başparmağına doğru devrilir ve kartların yüzü görünür. Dönen yarı onun boşalttığı yere iner.' },
+      { from: 2.18, to: 3.0, name: 'Üstüne kapat', text: 'İşaret parmağınla açılan yarıyı geri it. Öbür yarının üstüne kapanır. Kenarları parmaklarınla hizala.' },
+    ],
+  },
+  {
     id: 'yay', name: 'Gambit kart yayı', level: 'Zor', light: 0.8, text: 'Kartları bir elinden ötekine havada uçur.',
     views: {
       karsi: { name: 'Karşıdan', pos: [0, 1.5, 4.0], at: [0, 0.92, 0] },

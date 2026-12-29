@@ -35,10 +35,28 @@ for (const t of TRICKS.filter((q) => q.id !== 'riffle')) {
     assert.ok(far < (t.id === 'yay' ? 0.3 : 0.1), `kare başı ${far}`);
   });
 }
-test('kesme alt ve üst yarının yerini gerçekten değiştirir', () => {
-  const d = load('kes');
+for (const id of ['kes', 'doner']) test(`${id}: alt ve üst yarının yeri gerçekten değişir`, () => {
+  const d = load(id);
   assert.ok(above(d.at(0, 51), d.at(0, 0)) > 0.1);
   assert.ok(above(d.at(d.meta.sure, 0), d.at(d.meta.sure, 51)) > 0);
+});
+test('döner kesmede üst yarı yarım tur atar, alt yarının yüzü açılır', () => {
+  const d = load('doner'), side = ([, , , , x, y, z, w]) => [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)];
+  const dot = (a, b) => a.reduce((s, v, n) => s + v * b[n], 0);
+  assert.ok(dot(side(d.at(0.5, 40)), side(d.at(2.9, 40))) < -0.95);
+  assert.ok(up(d.at(2.1, 5))[2] < -0.5 && up(d.at(2.9, 5))[2] > 0.8);
+});
+test('döner kesmede iki yarı birbirinin içine girmez', () => {
+  const d = load('doner'), { W, L, T } = d.meta, half = [L / 2, W / 2, 13 * T]; // Kartta x uzun kenar
+  const axes = ([, , , , x, y, z, w]) => [[1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)], [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)], up([0, 0, 0, 0, x, y, z, w])];
+  for (let t = 0; t < d.meta.sure; t += 1 / 60) {
+    const [p, q] = [[12, 13], [38, 39]].map(([i, j]) => ({ c: [0, 1, 2].map((n) => (d.at(t, i)[n] + d.at(t, j)[n]) / 2), a: axes(d.at(t, i)) }));
+    for (const [me, other] of [[p, q], [q, p]]) for (let x = -4; x <= 4; x++) for (let y = -5; y <= 5; y++) for (const z of [-1, 0, 1]) {
+      const v = [0, 1, 2].map((n) => me.c[n] + me.a[0][n] * x * half[0] / 4 + me.a[1][n] * y * half[1] / 5 + me.a[2][n] * z * half[2] - other.c[n]);
+      const deep = Math.min(...other.a.map((a, k) => half[k] - Math.abs(a[0] * v[0] + a[1] * v[1] + a[2] * v[2])));
+      assert.ok(deep < 0.03, `t=${t.toFixed(2)} ${deep.toFixed(3)}`);
+    }
+  }
 });
 test('kesmede iki yarı birbirinin içinden geçmez', () => {
   const d = load('kes'), { W, T } = d.meta, half = 13 * T;

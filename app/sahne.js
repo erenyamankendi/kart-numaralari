@@ -104,18 +104,43 @@ vec3 bendNormal(vec3 n, float u) {
   float r = twistAt(u), rc = cos(r), rs = sin(r);
   return vec3(w.x, w.y * rc - w.z * rs, w.z * rc + w.y * rs);
 }`;
-function bendable(mat, atlas) {
+// Kart yüzeyi: gerçek destelerdeki ince keten kabartma ve elde kullanılmış kâğıdın hafif lekesi.
+const LINEN = `#include <normal_fragment_maps>
+{
+  vec2 q = vCard * 330.0;
+  float fade = 1.0 - smoothstep(0.25, 0.8, max(fwidth(q.x), fwidth(q.y))); // Uzakta titreşmesin
+  float h = sin(q.x) * sin(q.y) * 0.0003 * fade;
+  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+  float det = dot(sx, r1);
+  normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+  float rim = max(abs(vCard.x) / 0.44, abs(vCard.y) / 0.315);
+  float worn = smoothstep(0.93, 1.0, rim) * (0.6 + 0.4 * sin(vCard.x * 61.0 + vCard.y * 47.0));
+  diffuseColor.rgb *= 1.0 - 0.13 * worn;
+}`;
+function bendable(mat, atlas, linen, rim) {
   mat.onBeforeCompile = (sh) => {
+    if (linen) {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCard;').replace('#include <begin_vertex>', 'vCard = position.xz;\n#include <begin_vertex>');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCard;').replace('#include <normal_fragment_maps>', LINEN);
+    }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>${BEND_HEAD}`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = bendNormal(normal, position.x);')
       .replace('#include <begin_vertex>', 'vec3 transformed = bendPos(position);');
+    if (rim) { // Destenin yanında kartlar tek tek seçilsin
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRim; varying float vLayer;')
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvRim = position.y / 0.0015; vLayer = fract(sin(aBend.z * 12.9898) * 43758.5453);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRim; varying float vLayer;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float gap = smoothstep(0.45, 1.0, abs(vRim)) * (1.0 - smoothstep(0.8, 2.5, fwidth(vRim)));
+          diffuseColor.rgb *= (0.68 + 0.42 * vLayer * vLayer) * (1.0 - 0.5 * gap);`);
+    }
     if (atlas) {
       sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
         vMapUv = (uv + vec2(mod(aBend.z, 13.0), floor(aBend.z / 13.0))) / vec2(13.0, 4.0);`);
     }
   };
-  mat.customProgramCacheKey = () => `bend${atlas ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `bend${atlas ? 1 : 0}${linen ? 1 : 0}${rim ? 1 : 0}`;
   return mat;
 }
 
@@ -134,6 +159,12 @@ function skin(mat) {
                    mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z);
       }
       float skinH(vec3 p) { return vn(p * vec3(110.0, 190.0, 110.0)) * 0.6 + vn(p * vec3(260.0, 300.0, 260.0)) * 0.4; }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { // Derinin altındaki kan: düzensiz kızarıklık, soluk bölgeler, küçük lekeler
+        float a = vn(vRest * 9.0), b = vn(vRest * 26.0 + 7.0), c = vn(vRest * 85.0 + 3.0);
+        diffuseColor.rgb *= mix(vec3(0.93, 0.98, 1.03), vec3(1.07, 0.90, 0.84), smoothstep(0.25, 0.8, a * 0.6 + b * 0.4));
+        diffuseColor.rgb *= 1.0 - 0.16 * smoothstep(0.70, 0.86, c) * b;
+      }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {
         float h = skinH(vRest) * 0.0013;
@@ -148,7 +179,8 @@ function skin(mat) {
         float lum = dot(reflectedLight.directDiffuse, vec3(0.333));
         float edge = smoothstep(0.0, 0.10, lum) * (1.0 - smoothstep(0.10, 0.42, lum)); // Gölge sınırı kızarır
         reflectedLight.directDiffuse += vec3(0.035, 0.007, 0.003) * edge;
-        reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.045)); // Dar açıda beyaz leke olmasın
+        float face = smoothstep(0.12, 0.6, dot(normal, normalize(vViewPosition)));
+        reflectedLight.directSpecular = min(reflectedLight.directSpecular * (0.6 + 0.8 * vn(vRest * 60.0)), vec3(0.03 + 0.07 * face)); // Dar açıda beyaz leke olmasın
       }`);
   };
 }
@@ -240,9 +272,9 @@ export async function createStage(canvas) {
   aPos.setUsage(THREE.DynamicDrawUsage); aBend.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aPos', aPos); geo.setAttribute('aBend', aBend);
   const cards = new THREE.InstancedMesh(geo, [
-    bendable(new THREE.MeshStandardMaterial({ map: backMap, roughness: 0.55, color: '#d9d2c2' })),
-    bendable(new THREE.MeshStandardMaterial({ map: faceMap, roughness: 0.55, color: '#d9d2c2' }), true),
-    bendable(edge),
+    bendable(new THREE.MeshStandardMaterial({ map: backMap, roughness: 0.4, color: '#d9d2c2' }), false, true),
+    bendable(new THREE.MeshStandardMaterial({ map: faceMap, roughness: 0.4, color: '#d9d2c2' }), true, true),
+    bendable(edge, false, false, true),
   ], 52);
   for (let i = 0; i < 52; i++) cards.setMatrixAt(i, new THREE.Matrix4());
   cards.frustumCulled = false;

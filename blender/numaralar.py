@@ -91,6 +91,7 @@ def grip(name, fr, tips):
 # Bilek yeri ve dondurmesi (deste ekseninde), sonra uclarin kenar boyunca kaymasi. "ara" ile bulundu.
 TUTUS = {
     "kes": (0.5525, 0.9463, -0.2149, -0.2076, 0.918, -0.3363, -0.034, 0.0067, -0.0584, -0.0414, -0.0006, 0.0289),
+    "doner": (0.4933, 0.6921, -0.8246, 0.2927, 0.8787, -0.3731, -0.0549, 0.0595, -0.0055, 0.0632, 0.0999, 0.0046),
     "ust": (-0.3447, 0.4619, 0.8379, 0.0868, 0.1323, 0.2218, -0.9622, 0.0305, 0.0056, -0.0002, -0.0275, 0.0243),
     "ort": (-0.0196, 1.0263, 0.4495, -0.0048, 0.0208, -0.107, -0.994, 0.0421, 0.002, -0.0046, -0.0405, 0.0017),
 }
@@ -384,13 +385,107 @@ class Renk:
                        at=(1.3,), lims=(40, 40, 40, 45, 45), side_lim=(12, 10, 10, 14))}
 
 
+# ================================================================ doner tek el kesme
+def mirror(q):
+    return Quaternion((q.w, q.x, -q.y, -q.z))
+
+
+class Doner:
+    """Ust yari isaret parmaginin cevresinde yarim tur atar, alt yari basparmaga dogru acilip ustune kapanir.
+
+    Yaman'in gonderdigi videodaki hareket kare kare izlenerek kuruldu; goruntu kopyalanmadi.
+    Sol el icin hesaplanir, sonunda aynalanip sag ele verilir (videoda sag el). Deste ekseni Kes ile ayni.
+    """
+    ad, sure = "doner", 4.4
+    A0, A1, A2, A3, A4, B4, B5, B6, E1 = .90, 1.12, 1.42, 1.74, 1.98, 2.04, 2.16, 2.40, 2.66
+
+    def __init__(self):
+        rnd = random.Random(9)
+        self.mess = [(rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1)) for _ in range(52)]
+
+    def deck(self, t):
+        up = span(t, (0, 0), (.75, 1), (2.85, 1), (3.9, 0))
+        dip = .05 * (ease(t, self.A2, self.A4) - ease(t, self.B5, self.E1))
+        bob = -.03 * math.exp(-max(0, t - self.E1 + .06) / .11) * math.sin(max(0, t - self.E1 + .06) * 22)
+        p = V((.28, -.02, .68)).lerp(V((.10, -.08, .88)), up) + V((0, 0, bob - dip))
+        turn = 8 * (ease(t, self.A1, self.A3) - ease(t, self.B5, self.E1))
+        q = Quaternion((1, 0, 0), math.radians(lerp(8, 20, up))) @ Quaternion((0, 1, 0), math.radians(lerp(-3, 3, up) - turn))
+        return Frame(p, q)
+
+    def packs(self, t):
+        s, d = self, math.radians
+        # Ust yari: orta nokta ve destenin ekseninde donus
+        pa = span(t, (s.A0, V((0, 0, HALF))), (s.A1, V((-.12, -.04, HALF + .11))), (s.A2, V((-.24, -.06, HALF + .15))), ((s.A2 + s.A3) / 2, V((-.36, -.14, HALF + .29))),
+                  (s.A3, V((-.49, -.20, HALF + .31))), (s.A4, V((-.08, -.04, -HALF - .07))), (s.B6, V((-.04, 0, -HALF - .03))), (s.E1, V((0, 0, -HALF))))
+        # Yarim tur durmadan akar: ayri ayri yumusatma yerine tek egri
+        k = min(1, max(0, (t - s.A1 + .05) / (s.A4 - s.A1 + .05)))
+        ya = d(180) * k * k * (3 - 2 * k)
+        a = Frame(pa, Quaternion((0, 0, 1), ya))
+        # Alt yari: basparmak tarafindaki uzun kenari mentese, aci: parmak tarafi yukari kalkinca eksi
+        hinge = span(t, (s.A0, V((W / 2, 0, -HALF))), (s.A1, V((W / 2 + .03, .05, -HALF - .03))), (s.A3 - .06, V((.53, .07, -.12))),
+                     (s.B4, V((.52, .06, -.10))), (s.B5, V((.50, .06, -.10))), (s.B6, V((W / 2 + .03, .02, HALF))), (s.E1, V((W / 2, 0, HALF))))
+        fb = span(t, (s.A1, 0), (s.A2, d(-5)), ((s.A2 + s.A3) / 2, d(-7)), (s.A3, d(-41)), (s.B4, d(-148)), (s.B5, d(-150)), (s.B6 + .04, 0))
+        yb = span(t, (s.A0, 0), (s.A1, d(16)), (s.A3, d(20)), (s.B5, d(12)), (s.B6, 0))
+        qb = Quaternion((0, 0, 1), yb) @ Quaternion((0, 1, 0), -fb)
+        b = Frame(hinge - qb @ V((W / 2, 0, 0)), qb)
+        # Kapanirken ust uste binen yarilar birbirinin icine girmesin
+        if t > s.B6:
+            b.p.z = max(b.p.z, a.p.z + 2 * HALF)
+        return a, b
+
+    def cards(self, t):
+        fr, (a, b) = self.deck(t), self.packs(t)
+        loose = ease(t, self.A0, self.A2) - ease(t, self.B6, self.E1 + .12)
+        out = []
+        for i in range(52):
+            f, j = (b, i) if i < 26 else (a, i - 26)
+            mx, my, mw = self.mess[i]
+            lean = (j - 12.5) / 26 * .035 * loose          # Paketin kenari hafif yelpazelenir
+            v = f((.010 * mx * (loose + .2) + lean, .012 * my * (loose + .2) + lean, (j - 12.5) * T))
+            q = fr.q @ f.q @ Quaternion((0, 0, 1), .012 * mw * loose)
+            p = fr(v)
+            out.append((V((-p.x, p.y, p.z)), mirror(q), 0.0))
+        return out
+
+    def boxes(self, t):
+        return [(Matrix.LocRotScale(f.p, f.q, None), (W / 2, L / 2, HALF)) for f in self.packs(t)]
+
+    def left_tips(self, t):
+        s = self
+        A, B = self.packs(t)
+        ex, ey = W / 2 + .095, L / 2 + .09
+        home = [V((.13, -ey, 0)), V((-ex, -.22, 0)), V((-ex, .06, 0)), V((-.17, ey, -.01)), V((ex, -.06, 0))]
+        # Isaret: alt yarinin uzak ucu, sonra donen yarinin kenari (donus ekseni), sonra alt yariyi iter
+        ix = span(t, (s.A0, home[0]), (s.A1, B((.13, -ey, .02))), (s.A2, A((-ex, -.10, -.02))), (s.A3, A((-ex, -.20, -.03))),
+                  (s.A4, V((.24, -.26, -.27))), (s.B5, V((.20, -.30, -.26))), (s.B6, V((.14, -ey - .04, -.10))), (s.E1, home[0]))
+        mid = span(t, (s.A0, home[1]), (s.A1, A((-ex, -.18, 0))), (s.A2, A((-.10, .10, -HALF - .11))), (s.A3, A((.10, .05, -HALF - .11))),
+                   (s.A4, V((-ex - .05, -.26, -.12))), (s.B6, V((-ex - .05, -.24, -.06))), (s.E1, home[1]))
+        rng = span(t, (s.A0, home[2]), (s.A1, A((-ex, .10, 0))), ((s.A1 + s.A2) / 2, V((-ex - .10, .22, -.02))), (s.A2, A((ex, .24, -.02))), (s.A3, A((.16, .10, -HALF - .10))),
+                   (s.A4, V((-ex - .05, .06, -.12))), (s.B6, V((-ex - .05, .06, -.06))), (s.E1, home[2]))
+        pin = span(t, (s.A0, home[3]), (s.A1, B((-.17, ey, -.02))), (s.A2, B((-.16, ey, -.02))), (s.A3, V((-.10, ey + .02, -.18))),
+                   (s.A4, V((-.30, ey - .06, -.18))), (s.B6, V((-.26, ey, -.10))), (s.E1, home[3]))
+        th = span(t, (s.A0 - .12, home[4]), (s.A0, V((ex, -.02, .05))), (s.A1, A((ex, -.02, 0))), (s.A2, A((ex, -.24, -.01))), (s.A2 + .12, V((ex + .10, -.10, .06))),
+                  (s.A3, B((ex, -.10, .02))), (s.B4, V((.92, -.22, -.12))), (s.B5, V((.92, -.22, -.12))), (s.B6 - .04, V((.56, -.14, .16))), (s.E1, home[4]))
+        return shifted("doner", [ix, mid, rng, pin, th])
+
+    def hands(self, t):
+        p = grip("doner", self.deck(t), self.left_tips(t))
+        f = lambda v: V((-v.x, v.y, v.z))
+        rest = rest_pose(SOL)
+        rest.w.z += .012 * math.sin(t * 2.1)
+        return {SAG: Pose(f(p.w), mirror(p.q), [f(v) for v in p.t]), SOL: rest}
+
+    ARA = {"doner": dict(side=SOL, w=(.55, .95, -.21), f=(-.35, -1, .1), b=(.3, .2, -1), axis=1,
+                         at=(.5, 1.12, 1.42, 1.58, 1.74, 1.98, 2.1, 2.3, 2.9), lims=(100, 85, 85, 90, 55), side_lim=(20, 16, 16, 20))}
+
+
 # ================================================================ bilek arama
 def search(tr, name, seed=3, n=1500):
     o = tr.ARA[name]
     side, rnd = o["side"], random.Random(seed)
     ch, nat = chains(side), dict(zip(NAMES, (-7, -1, 5, 13, 0)))
     q0 = frame(V(o["f"]).normalized(), V(o["b"])).to_quaternion()
-    tipfn = {"kes": lambda t: tr.left_tips(t), "ust": lambda t: tr.right_tips(t), "ort": lambda t: tr.right_tips(0)}[name]
+    tipfn = {"kes": lambda t: tr.left_tips(t), "doner": lambda t: tr.left_tips(t), "ust": lambda t: tr.right_tips(t), "ort": lambda t: tr.right_tips(0)}[name]
     TUTUS[name] = (0,) * 7 + (0,) * 5
     data = [(t, tipfn(t), [(m.inverted(), h) for m, h in tr.boxes(t)]) for t in o["at"]]
 
@@ -527,7 +622,7 @@ def write(tr, arms):
           "ulasamayan", len(stats), sorted(stats, reverse=True)[:8])
 
 
-TRICKS = {c.ad: c for c in (Kes, Yay, Renk)}
+TRICKS = {c.ad: c for c in (Kes, Doner, Yay, Renk)}
 
 
 def main():
