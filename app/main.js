@@ -112,7 +112,7 @@ async function choose(t) {
   try {
     await stage.load(t);
     if (ticket !== loading) return;
-    trick = t; view = 'karsi';
+    trick = t; view = t.start ?? 'karsi';
     $('marks').replaceChildren(...t.steps.slice(1).map((s) => { const m = document.createElement('span'); m.style.left = `${(s.from / stage.duration) * 100}%`; return m; }));
     perform();
   } catch (e) {

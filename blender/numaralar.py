@@ -224,10 +224,10 @@ class Yay:
 
     def __init__(self):
         rnd = random.Random(5)
-        self.rel = [lerp(self.S0, self.S1, (i / 51) ** .93) + rnd.uniform(-.004, .004) for i in range(52)]
-        self.fly = [rnd.uniform(.238, .258) for _ in range(52)]
+        self.rel = [lerp(self.S0, self.S1, (i / 51) ** .93) + rnd.uniform(-.001, .001) for i in range(52)]   # Siki sira: kartlar havada birbirini gecemez
+        self.fly = [.08 + .11 * ease(q, self.S0 - .1, self.S0 + .62) for q in self.rel]   # Eller yakinken kisa ve duz ucar; yoksa kart ustundeki desteye girer
         self.mess = [(rnd.uniform(-.035, .035), rnd.uniform(-.05, .05), rnd.uniform(-.09, .09)) for _ in range(52)]
-        self.wob = [(rnd.uniform(-.13, .13), rnd.uniform(-.12, .12), rnd.uniform(0, 6)) for _ in range(52)]
+        self.wob = [(.10 * math.sin(i * .31), .08 * math.sin(i * .23 + 1), i * .12) for i in range(52)]      # Komsu kartlar birlikte salinir
 
     def left(self, t):
         home = Frame((.16, -.10, .74), self.HOLDQ)
@@ -272,9 +272,9 @@ class Yay:
                 env = math.sin(PI * k)
                 q = a.q.slerp(b.q @ Quaternion((0, 0, 1), mw), k) @ Quaternion((0, 1, 0), u * env) @ Quaternion((1, 0, 0), v * env)
                 dt = t - rel
-                kap = self.KAP * math.exp(-dt / .055) * math.cos(dt * 48) + .35 * env * math.sin(ph + dt * 30)
-                # Duzlesen kartin ortasi asagi iner; uclari elde kalan desteyi delmez
-                p += q @ V((0, 0, -(kap - self.KAP) * L * L / 8 - .02 * min(1, dt / .02))) * (1 - k) ** .5
+                kap = self.KAP * math.exp(-dt / .055) * math.cos(dt * 48) + .2 * env * math.sin(ph + dt * 30)
+                # Agirlik merkezi egik atis yapar; kart duzlesirken ortasi ona gore kayar (yay kadar egri levhada merkez kap L^2/24 yukarida)
+                p += q @ V((0, 0, (self.KAP * (1 - k) - kap) * L * L / 24))
                 out.append((p, q, kap))
             else:
                 hit = math.exp(-(t - land) / .03)

@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { faceCanvas, backCanvas } from './kartyuzu.js';
 import { loadDeck } from './deste.js';
+import { createImage } from './goruntu.js';
 
 const DIR = 'bodrum/';
 const MIN_SCALE = 0.6; // Ekran kartı zorlanırsa çözünürlük en çok buraya iner
@@ -186,12 +187,13 @@ function skin(mat) {
 }
 
 export async function createStage(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const image = createImage(renderer);
+  const aniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
 
   const gltf = new GLTFLoader(), tex = new THREE.TextureLoader();
   const load = async (name, rx, ry) => {
@@ -220,7 +222,7 @@ export async function createStage(canvas) {
   lamp.position.set(0.25, 4.6, 0.35);
   lamp.target.position.set(0, 0, -0.15);
   lamp.castShadow = true;
-  lamp.shadow.mapSize.set(2048, 2048);
+  lamp.shadow.mapSize.set(4096, 4096);
   lamp.shadow.radius = 2.5;
   lamp.shadow.camera.near = 2; lamp.shadow.camera.far = 7;
   lamp.shadow.bias = -0.0006; lamp.shadow.normalBias = 0.006;
@@ -294,7 +296,7 @@ export async function createStage(canvas) {
   let trick = null, meta = size, show = false, light = 1; // light: havadaki kartlar ampule daha yakın
   async function loadTrick(info) {
     if (!cache.has(info.id)) {
-      const files = info.id === 'riffle' ? ['riffle.json', 'kartlar.bin', null] : [`${info.id}.json`, `${info.id}.bin`, `${info.id}.glb`];
+      const files = info.id === 'riffle' ? ['riffle.json', 'kartlar.bin', 'riffle.glb'] : [`${info.id}.json`, `${info.id}.bin`, `${info.id}.glb`];
       const job = Promise.all([
         fetch(DIR + files[0]).then((r) => r.json()), fetch(DIR + files[1]).then((r) => r.arrayBuffer()),
         files[2] ? gltf.loadAsync(DIR + files[2]).then((m) => m.animations) : eller.animations,
@@ -307,7 +309,7 @@ export async function createStage(canvas) {
     next.clips.forEach((c) => mixer.clipAction(c).setLoop(THREE.LoopOnce).play());
     trick = next; meta = next.meta; light = info.light ?? 1; views = { ...VIEWS, ...info.views }; show = false;
     eller.scene.visible = true;
-    view('karsi');
+    view(info.start ?? 'karsi');
   }
 
   function pose(t) {
@@ -378,8 +380,9 @@ export async function createStage(canvas) {
   }
   function resize() {
     const w = innerWidth, h = innerHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * scale);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * scale);
     renderer.setSize(w, h, false);
+    image.resize(canvas.width, canvas.height);
     camera.aspect = w / h;
     camera.fov = camera.aspect > 1.3 ? 40 : 2 * Math.atan(Math.tan(0.349) * (1.3 / camera.aspect)) * 57.3;
     camera.setViewOffset(w, h, 0, h * 0.07, w, h); // Alttaki düğmelere yer aç
@@ -406,11 +409,11 @@ export async function createStage(canvas) {
       const s = now / 1000;
       lamp.intensity = 100 * (show ? 1 : light) * (1 + 0.025 * Math.sin(s * 11) * Math.sin(s * 3.1) - (Math.sin(s * 0.9) * Math.sin(s * 2.3) > 0.93 ? 0.3 : 0));
       motes.position.set(Math.sin(s * 0.11) * 0.15, Math.sin(s * 0.17) * 0.1, Math.cos(s * 0.09) * 0.15);
-      renderer.render(scene, camera);
+      image.render(scene, camera, camera.position.distanceTo(look), now);
     },
     measure(n = 60) {
       const gl = renderer.getContext(), px = new Uint8Array(4), t = performance.now();
-      for (let i = 0; i < n; i++) { pose((i / n) * meta.sure); renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
+      for (let i = 0; i < n; i++) { pose((i / n) * meta.sure); image.render(scene, camera, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
       return { ms: (performance.now() - t) / n, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, size: [canvas.width, canvas.height] };
     },
   };

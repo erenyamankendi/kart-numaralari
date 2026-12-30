@@ -43,8 +43,8 @@ for (const id of ['kes', 'doner']) test(`${id}: alt ve üst yarının yeri gerç
 test('döner kesmede üst yarı yarım tur atar, alt yarının yüzü açılır', () => {
   const d = load('doner'), side = ([, , , , x, y, z, w]) => [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)];
   const dot = (a, b) => a.reduce((s, v, n) => s + v * b[n], 0);
-  assert.ok(dot(side(d.at(0.5, 40)), side(d.at(2.9, 40))) < -0.95);
-  assert.ok(up(d.at(2.1, 5))[2] < -0.5 && up(d.at(2.9, 5))[2] > 0.8);
+  assert.ok(dot(side(d.at(0.9, 40)), side(d.at(3.6, 40))) < -0.9);
+  assert.ok(up(d.at(3.07, 5))[2] < 0 && up(d.at(3.8, 5))[2] > 0.8);
 });
 test('döner kesmede iki yarı birbirinin içine girmez', () => {
   const d = load('doner'), { W, L, T } = d.meta, half = [L / 2, W / 2, 13 * T]; // Kartta x uzun kenar

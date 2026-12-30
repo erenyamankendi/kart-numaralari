@@ -1,6 +1,7 @@
 // Uygulamayı yalnızca bu bilgisayarda sunar (127.0.0.1).
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -14,8 +15,13 @@ const types = {
 };
 const mounts = [['/three/', path.join(root, 'node_modules', 'three')], ['/', path.join(root, 'app')]];
 
+// Dizüstünde tarayıcı çoğu zaman zayıf ekran kartını seçer. Kendi penceresinde, güçlü kartla açılır.
 function open() {
-  if (process.argv.includes('--open')) spawn('cmd', ['/c', 'start', '', url], { stdio: 'ignore' });
+  if (!process.argv.includes('--open')) return;
+  const { ProgramFiles: a, 'ProgramFiles(x86)': b } = process.env;
+  const exe = [`${a}/Google/Chrome/Application/chrome.exe`, `${b}/Microsoft/Edge/Application/msedge.exe`].find(existsSync);
+  if (exe) spawn(exe, [`--app=${url}`, '--force_high_performance_gpu', '--start-maximized', '--no-first-run', `--user-data-dir=${path.join(root, '.tarayici')}`], { stdio: 'ignore', detached: true }).unref();
+  else spawn('cmd', ['/c', 'start', '', url], { stdio: 'ignore' });
 }
 
 const server = http.createServer(async (req, res) => {
